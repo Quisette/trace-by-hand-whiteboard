@@ -77,6 +77,8 @@ src/nlboard.js        # practice script: sentence → typed questions → board 
 src/trainer.js        # LeetCode cases, trace checker, Go generator
 tests/run.js          # node tests (interpreter, checker, generated Go via go test)
 tests/jev-api.js      # Jev API tests: wire format, validation, server + client, NLBoard.prime, official models / SDK (SDK_PYTHON)
+tests/jev-loop.js     # Jev's loop questions: the header choice question, loop kinds, prime() over a real API
+tests/jev-remote.js   # remote answers: validation, cache keyed by endpoint/model, retries, bounds
 tests/e2e.js          # browser test of the practice script (Playwright)
 training/go/          # Go generated from the built-in example traces
 i18n/                 # UI translations; keys are the Traditional Chinese source strings
@@ -98,6 +100,8 @@ Opening `public/index.html` directly in a browser also works.
 ```bash
 node tests/run.js                                   # add --write to refresh training/go/
 node tests/jev-api.js                               # SDK_PYTHON=/path/to/python adds the official models and SDK
+node tests/jev-loop.js                              # Jev's for/while questions
+node tests/jev-remote.js                            # remote Jev answers: validation, cache, retries
 python3 build.py && NODE_PATH=$(npm root -g) node tests/e2e.js
 (cd training/go && go test ./...)
 ```

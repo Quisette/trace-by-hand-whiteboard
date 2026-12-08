@@ -1,0 +1,105 @@
+# Next features for Trace-by-Hand Whiteboard
+
+This plan targets `claude/elegant-goldberg-wsp7p3`. It is based on the existing interpreter, Jev client, browser integration and tests. It proposes work; it does not claim that these features are implemented.
+
+## Current findings
+
+- **Local inference has limited semantics.** `src/jev.js:19–25` explicitly treats criteria as exemplar phrases and ignores instructions. API compatibility does not imply hosted-model reasoning or calibrated uncertainty. The loop suite's numerical confidence assertions are regression checks, not evidence of calibration.
+- **Cache identity lacks provider and question versions.** `src/nlboard.js:122–127` caches by question-set kind and tagged state, then clears both caches after 4,000 misses. Changing the model, endpoint or criteria has no explicit cache namespace.
+- **Failed remote requests leave the pending queue.** `prime()` copies and clears `MISS` before requests (`src/nlboard.js:135`); failures increment a counter but are not requeued (`:141–148`). A cached local answer can therefore remain local after a transient outage until eviction or another invalidation path.
+- **Remote answer checks are shallow.** `prime().shaped()` (`src/nlboard.js:136–138`) checks presence/type of selected fields, but not membership of choices in the question criteria, complete distributions, bounds, or finite values. Client parsing supplies additional checks, but `prime` also accepts arbitrary clients.
+- **Remote browser mode is implicit.** `src/canvas_src.html:1604–1614` selects an endpoint from `?jev=`, reads a saved key or uses `local`, debounces requests, and reruns the script after updated answers. Client-construction and synchronization errors have little detail here. Requests carry tagged states and criteria to the configured endpoint; do not describe this mode as entirely offline.
+- **Loop classification and execution are separate.** `planFor()` (`src/nlboard.js:634`) parses syntax deterministically. The loop choice supplies probability/confidence; changing its choice is not a general way to change the loop's execution semantics. Keep that boundary explicit.
+- **Execution already has guardrails.** `src/nlboard.js:527` defines 1,000 rounds and 3,000 steps. Range planning, repeat, while and replay report errors when limits are reached. Improve navigation to these errors instead of proposing limits as a new feature.
+- **Checking already has an extension point.** `Trainer.check()` (`src/trainer.js:137–153`) obtains inputs, runs `C.solve`, invokes `C.compare`, and compares the returned answer. Without a reference case it checks line/assertion status and presence of a return; it cannot certify the algorithm's answer.
+
+## Ranked proposals
+
+### 1. Make remote Jev answers reliable — M — **implemented, see "Done" below**
+
+**Learner benefit:** An outage, endpoint switch or malformed answer should not silently change or strand a trace.
+
+**Implementation:** Extend `infer()` and `prime()` in `src/nlboard.js`. Namespace cache entries by endpoint/model/question-set revision; replace blanket eviction with bounded entries; track pending/in-flight/failed states separately. Requeue transient failures with a bounded retry policy. Validate answers against the originating question before caching: known choices, required probability keys, finite probabilities in [0,1], distribution tolerance, finite bounded scores and confidence. Use a generation identifier to discard obsolete in-flight responses after configuration changes.
+
+**Risk:** Automatic retries can cause duplicate billable requests. Coordinate application requeueing with `JevClient`'s existing retry policy and expose manual retry after exhaustion.
+
+**Tests:** Fake-server tests for wrong choices, missing keys, NaN through a custom client, scores outside the rubric, outage followed by recovery, endpoint/model switches, and a late old-generation response. Assert rejected responses preserve the previous board. Give each test a fresh interpreter instance rather than relying on globally unused tagged states.
+
+### 2. Show what changed at each trace step — M
+
+**Learner benefit:** A learner can see why a loop round changed an array, pointer or dictionary instead of inferring the change from the entire board.
+
+**Implementation:** Add compact before/after changes at the execution recording boundary in `NLBoard.replay()` (`src/nlboard.js:715`), keyed by component key and field. Render them in the practice panel's trace controls in `src/canvas_src.html`. Begin with pointer indices, scalar values, container cells and dictionary rows. Preserve existing source-line ownership.
+
+**Risk:** Whole-board snapshots for every step can multiply memory use at the 3,000-step limit. Store field changes and use limited checkpoints if random access needs them. Keep component movement/recoloring distinct from program-state changes.
+
+**Tests:** Exact changes for a push/pop pair, dictionary replacement, pointer move, nested-loop updates and a return. Verify that backward/forward navigation reconstructs the same board and that a failed handler does not leak partial changes.
+
+### 3. Explain the first reference-trace mismatch — M
+
+**Learner benefit:** “The answer is wrong” becomes a concrete explanation such as “At the second dictionary insertion, the expected value was index 1.”
+
+**Implementation:** Extend the existing `CASES` solve/compare contract and `Trainer.check()` (`src/trainer.js:137`). Standardize relevant reference events with source/iteration context, then return mismatch objects containing expected event, actual event and learner step. Add a jump-to-step action in the checker panel. Start with the two existing reference cases.
+
+**Risk:** Multiple correct algorithms can have different event sequences. Keep answer correctness separate from matching a particular reference strategy, and label strategy-specific comparisons explicitly.
+
+**Tests:** Correct alternative trace with the same answer; wrong insertion, missing event, extra event, premature return and repeated source lines inside loops. Assert the reported step is the first relevant mismatch.
+
+### 4. Add explicit Jev connection and decision details — M
+
+**Learner benefit:** Users can tell which model answered a sentence, reconnect after an error and inspect an uncertain interpretation.
+
+**Implementation:** Replace the query-only configuration around `src/canvas_src.html:1606` with an optional settings panel using `JevClient.models.list()`. Show connection status, model, local/remote provenance, pending/failed counts and measured usage when returned. Keep credentials out of board exports and default to session-only storage for newly entered keys. Add a per-line detail view of tagged state, question, alternatives and score rubric.
+
+**Risk:** Some compatible endpoints may not implement model listing or cost fields; allow manual model selection and show unavailable usage honestly. Local confidence is a similarity-derived heuristic, so avoid presenting a universal threshold as correctness.
+
+**Tests:** Browser scenarios for local mode, successful connection, 401, network failure, absent model-list support, model change and delayed replies. Verify exports exclude credentials and that connection failures remain visible without breaking offline editing.
+
+### 5. Expand the practice script to graph traversal — L
+
+**Learner benefit:** BFS/DFS exercises connect queues, visited sets and graph structure in one trace instead of stopping at array problems.
+
+**Implementation:** Start with an adjacency-list representation that the interpreter can read. Extend `NLBoard`'s component tags, creation handlers and expression/indexing support; connect that model to the app's existing graph drawing representation. Add one BFS reference case to `Trainer.CASES`, with queue/visited events and a Go skeleton through `Trainer.goCode()` (`src/trainer.js:275`). Use deterministic traversal operations initially; add a Jev choice only for an actual ambiguity, such as which named graph an instruction targets.
+
+**Risk:** The visual graph and interpreter currently need a shared identity/edge model. Specify node ids, directionality, disconnected nodes and neighbor order before adding natural-language aliases. Defer recursive call stacks until iterative traversal works.
+
+**Tests:** Directed/undirected graphs, cycles, duplicate edges, disconnected nodes, empty graph and stable neighbor order. Check visual/interpreter round trips and compile generated Go fixtures.
+
+### 6. Establish a multilingual intent benchmark — S initially
+
+**Learner benefit:** Users can predict which script phrases work and receive clearer errors for unsupported phrasing.
+
+**Implementation:** Turn the cases in `tests/jev-loop.js` and `tests/run.js` into a shared table of raw phrase, initial board, expected tagged state, intended operation and expected result. Expand Traditional/Simplified Chinese first, then the other UI languages. Keep `flowOf`, `normFor`, lexer/tagger and Jev exemplar failures separate in reporting. Add curated criteria examples only where they improve actual held-out phrases.
+
+**Risk:** Translating the interface does not translate the interpreter. Do not advertise seven-language script understanding merely because seven UI translations exist. Keep ambiguous bare headers as explicit unsupported/uncertain examples rather than forcing a confident guess.
+
+**Tests:** Full phrase-to-board tests for Chinese loops/conditions, punctuation variants and component names that resemble keywords. Maintain held-out paraphrases and compare confusion counts, not only confidence numbers.
+
+## Done
+
+### Remote Jev answers are now reliable (`src/nlboard.js`, `tests/jev-remote.js`)
+
+- **Answers are validated against the question before they are used.** `validate()` in `src/nlboard.js` checks that a choice is one of the question's own options, that every option has a finite probability in [0,1] and that they add up to 1, that the noul is a probability, and that the score is inside its rubric with a matching legend and confidence. An answer that does not fit is refused and the local answer stays.
+- **The cache is keyed by endpoint and model.** Each state records the local answer, the remote answer and which remote produced it (`baseUrl#model`). Pointing the whiteboard at another endpoint or model re-asks the states instead of silently reusing another provider's answers. `REMOTE_SRC` is the one that is trusted.
+- **Failures are retried, then abandoned.** A state that fails is asked again on the next `prime()` and given up on after three attempts against that source. The failure count is per source, so a bad endpoint does not stop another one from being tried.
+- **The cache is bounded.** It holds at most 2,000 states and drops the oldest, instead of clearing everything at once.
+- **Concurrent `prime()` calls are serialised**, so two calls cannot ask the same state twice or overwrite each other's results.
+- `NLBoard.stats()` reports local/remote/pending counts; the practice panel's title shows how many states are still waiting.
+
+Tests: `node tests/jev-remote.js` (9 tests) covers refused answers of eight different shapes, accepted answers, endpoint and model switches, retry after an outage, giving up, the cache bound and concurrent calls.
+
+Still open from this item: a "retry now" control for the user, and showing per-line which provider answered a sentence.
+
+## Verification and tooling
+
+Existing entry points are `node tests/run.js`, `node tests/jev-api.js`, `node tests/jev-loop.js` and the Playwright flow in `tests/e2e.js`. Official Python SDK checks in `tests/jev-api.js` are optional and print skipped messages when no SDK interpreter is configured; distinguish skipped checks from executed passes in reports.
+
+Before broadening features, provide a documented local dependency setup and one command that runs the three Node suites and the browser suite. Replace the new loop suite's shared module-cache assumptions with a fresh module instance or an interpreter factory: names are reduced to tags, so renaming variables alone does not isolate inference state. Separate direct classifier tests from HTTP/prime integration tests so an early fixture-capture failure does not cascade through otherwise independent cases.
+
+## If you only do three things
+
+1. **Reliable remote answers:** strengthen validation, cache identity and recovery before more features depend on API output.
+2. **Per-step changes:** make the current loop implementation easier to learn from immediately.
+3. **First mismatch explanations:** help users repair an algorithmic trace using the existing reference cases before expanding the problem catalog.
+
+Keep structural parsing, indentation, arithmetic and execution deterministic. Expand Jev's questions when a learner's phrasing introduces a real interpretation choice, with a benchmark and an understandable fallback.

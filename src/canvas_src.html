@@ -1744,7 +1744,8 @@ function trainStatus(){
   });
   var avg=conf.length?Math.round(conf.reduce(function(a,b){return a+b;},0)/conf.length*100):0;
   $('tpModel').textContent=JEV?_T('Jev（{url}）· 平均信心 {p}%',{url:String(JEV.baseUrl).replace(/^https?:\/\//,''),p:avg}):_T('Jev（本機）· 平均信心 {p}%',{p:avg});
-  $('tpModel').title=JEV&&jevLast?'asked '+jevLast.asked+' · answered '+jevLast.updated+' · failed '+jevLast.failed:'';
+  var jst=NLBoard.stats?NLBoard.stats():null;
+  $('tpModel').title=JEV&&jevLast?('asked '+jevLast.asked+' · answered '+jevLast.updated+' · failed '+jevLast.failed+(jst&&jst.pending?' · still waiting '+jst.pending:'')):'';
   $('tpStep').textContent=(k+1)+' / '+T.length;
   $('tpFirst').disabled=$('tpPrev').disabled=k<0; $('tpNext').disabled=$('tpLast').disabled=k>=T.length-1;
 }

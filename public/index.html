@@ -964,33 +964,102 @@ var NLBoard=(function(J){
     },
     loop:{loop:{type:'choice',instructions:'What kind of for loop is this header?',criteria:null}} // criteria 在 LOOPKINDS 定義後補上
   };
-  var CACHE={line:{},loop:{}}, MISS={}, NCACHE=0;
+  /* ---------- 快取：本機的答案、遠端的答案分開存 ----------
+   * 每個狀態句記一筆：本機答的（local）、遠端答的（remote）、遠端是誰答的（src）、問過幾次（tries）。
+   * 換了 endpoint / model 就不能用舊的遠端答案（src 不同），遠端答得格式不對就繼續用本機的。 */
+  var SEEN={}, ORDER=[], SEEN_MAX=2000, REMOTE_SRC=null, PRIME_TAIL=null, MAX_TRIES=3;
+  function skey(kind,state){return kind+'\u0000'+state;}
+  function remember(key,rec){
+    SEEN[key]=rec;
+    if(ORDER.indexOf(key)<0) ORDER.push(key);
+    while(ORDER.length>SEEN_MAX){var old=ORDER.shift(); if(old!==key) delete SEEN[old];}
+  }
   function infer(kind,state){ // 同一個狀態句的答案是固定的：算一次就記起來
-    var r=CACHE[kind][state]; if(r) return r;
-    if(++NCACHE>4000){CACHE={line:{},loop:{}};NCACHE=0;}
-    r=J.systemOne({state:state,model:J.ALIAS,questions:QSETS[kind]}).answers;
-    CACHE[kind][state]=r; MISS[kind+'\u0000'+state]=1; return r;
+    var key=skey(kind,state), rec=SEEN[key];
+    if(rec){
+      if(rec.remote&&rec.remoteSrc===REMOTE_SRC) return rec.remote;  // 遠端答的（而且是現在信任的那個遠端）
+      if(rec.local) return rec.local;                                // 本機答的
+    }
+    var local=J.systemOne({state:state,model:J.ALIAS,questions:QSETS[kind]}).answers;
+    rec=rec||{local:null,remote:null,remoteSrc:null,tries:{}};
+    rec.local=local; remember(key,rec);
+    return local;
   }
   function decide(stateTxt){return infer('line',stateTxt);}
   function decideLoop(stateTxt){return infer('loop',stateTxt).loop;}
+
+  /* ---------- 遠端的答案要對得上題目，才收 ----------
+   * 選項要在 criteria 裡、機率要齊、機率要加得起來、分數要在級距內、信心要 0..1。
+   * 對不上就當作沒答到，繼續用本機的答案。 */
+  function sumTo1(ps,keys){
+    var s=0; for(var i=0;i<keys.length;i++){var p=ps[keys[i]]; if(typeof p!=='number'||!isFinite(p)||p<0||p>1) return false; s+=p;}
+    return Math.abs(s-1)<=0.01;
+  }
+  function validChoice(a,keys){
+    if(!a||a.type!=='choice') return false;
+    if(typeof a.choice!=='string'||keys.indexOf(a.choice)<0) return false;
+    if(!a.probabilities||typeof a.probabilities!=='object'||Array.isArray(a.probabilities)) return false;
+    if(Object.keys(a.probabilities).length!==keys.length) return false;
+    if(!sumTo1(a.probabilities,keys)) return false;
+    return typeof a.confidence==='number'&&isFinite(a.confidence)&&a.confidence>=0&&a.confidence<=1;
+  }
+  function validNoul(a){ return !!(a&&a.type==='noul'&&typeof a.noul==='number'&&isFinite(a.noul)&&a.noul>=0&&a.noul<=1); }
+  function validScore(a,n){
+    if(!a||a.type!=='score') return false;
+    if(typeof a.score!=='number'||!isFinite(a.score)||a.score<0||a.score>n-1) return false;
+    if(!a.probabilities||!a.legend||typeof a.probabilities!=='object'||typeof a.legend!=='object') return false;
+    var lk=Object.keys(a.legend);
+    if(lk.length!==n||Object.keys(a.probabilities).length!==n) return false;
+    if(!sumTo1(a.probabilities,lk)) return false;
+    return typeof a.confidence==='number'&&isFinite(a.confidence)&&a.confidence>=0&&a.confidence<=1;
+  }
+  function validate(kind,ans){
+    if(!ans||typeof ans!=='object') return false;
+    if(kind==='loop') return validChoice(ans.loop,Object.keys(QSETS.loop.loop.criteria||{}));
+    var q=QSETS.line;
+    return validChoice(ans.intent,Object.keys(q.intent.criteria))&&validChoice(ans.ctype,Object.keys(q.ctype.criteria))
+      &&validNoul(ans.neg)&&validScore(ans.delta,q.delta.criteria.length);
+  }
+  function sourceOf(client){
+    if(!client) return 'remote';
+    var b=client.baseUrl||client.url||client.endpoint||'';
+    return (b||'remote')+'#'+(client.model||'default');
+  }
   /* 到目前為止是「本機」答的狀態句，改問一個真的 Jev API（或任何相容的伺服器）。client 是 src/jev-client.js 的
-   * JevClient（或有同樣 systemOne 的東西）；它的答案會換掉快取，之後重跑腳本就用它的答案。形狀不對的答案不收。 */
+   * JevClient（或有同樣 systemOne 的東西）；它的答案會換掉本機的，之後重跑腳本就用它的答案。
+   * 答得格式不對就不收（繼續用本機的）；失敗的留著，下次 prime() 再問一次（最多 MAX_TRIES 次）。 */
   function prime(client,opts){
     opts=opts||{};
-    var keys=Object.keys(MISS), updated=0, failed=0, i=0; MISS={};
-    function shaped(a,kind){
-      if(kind==='loop') return !!(a.loop&&a.loop.type==='choice'&&a.loop.probabilities&&a.loop.choice);
-      return !!(a.intent&&a.intent.type==='choice'&&a.intent.probabilities&&a.ctype&&a.ctype.type==='choice'&&a.ctype.probabilities&&a.neg&&a.neg.type==='noul'&&typeof a.neg.noul==='number'&&a.delta&&a.delta.type==='score'&&typeof a.delta.score==='number');
+    var src=opts.source||sourceOf(client);
+    function run(){
+      REMOTE_SRC=src;   // 指向哪個遠端就只信哪個遠端；它還沒答到的先用本機的
+      var pending=[], key;
+      for(key in SEEN){ // 要問的：本機答過，但這個遠端還沒答（或者上次答壞了）
+        var rec=SEEN[key];
+        if(rec.local&&!(rec.remote&&rec.remoteSrc===src)&&(rec.tries[src]||0)<MAX_TRIES) pending.push(key);
+      }
+      if(!pending.length) return Promise.resolve({asked:0,updated:0,failed:0});
+      var updated=0, failed=0, i=0;
+      function one(){
+        if(i>=pending.length) return Promise.resolve();
+        var k=pending[i++], at=k.indexOf('\u0000'), kind=k.slice(0,at), state=k.slice(at+1), rec=SEEN[k];
+        return client.systemOne({state:state,questions:QSETS[kind]}).then(function(resp){
+          if(resp&&resp.answers&&validate(kind,resp.answers)){rec.remote=resp.answers;rec.remoteSrc=src;rec.tries[src]=0;updated++;}
+          else {rec.tries[src]=(rec.tries[src]||0)+1;failed++;}
+        },function(){rec.tries[src]=(rec.tries[src]||0)+1;failed++;});
+      }
+      function worker(){return i>=pending.length?Promise.resolve():one().then(worker);}
+      var ws=[]; for(var w=0;w<Math.min(opts.concurrency||4,pending.length);w++) ws.push(worker());
+      return Promise.all(ws).then(function(){return {asked:pending.length,updated:updated,failed:failed};});
     }
-    function one(k){
-      var at=k.indexOf('\u0000'), kind=k.slice(0,at), state=k.slice(at+1);
-      return client.systemOne({state:state,questions:QSETS[kind]}).then(function(resp){
-        if(resp&&resp.answers&&shaped(resp.answers,kind)){CACHE[kind][state]=resp.answers;updated++;} else failed++;
-      },function(){failed++;});
-    }
-    function worker(){return i>=keys.length?Promise.resolve():one(keys[i++]).then(worker);}
-    var ws=[]; for(var w=0;w<Math.min(opts.concurrency||4,keys.length);w++) ws.push(worker());
-    return Promise.all(ws).then(function(){return {asked:keys.length,updated:updated,failed:failed};});
+    PRIME_TAIL=(PRIME_TAIL||Promise.resolve()).then(run,run);  // 幾次 prime() 不會互相踩
+    return PRIME_TAIL;
+  }
+  function stats(){ // 給介面看：本機答的、遠端答的、還沒答到的
+    var s={states:0,remote:0,local:0,pending:0,source:REMOTE_SRC,max:SEEN_MAX};
+    for(var k in SEEN){var r=SEEN[k]; s.states++; if(r.remote&&r.remoteSrc===REMOTE_SRC) s.remote++; else s.local++;
+      if(r.local&&!(r.remote&&r.remoteSrc===REMOTE_SRC)&&(r.tries[REMOTE_SRC]||0)<MAX_TRIES) s.pending++;}
+    return s;
   }
 
   /* ---------- 值 ---------- */
@@ -1651,7 +1720,7 @@ var NLBoard=(function(J){
     });
     return {results:results,state:st,board:step!=null&&at?at:st,trace:trace};
   }
-  return {replay:replay,prime:prime,runLine:runLine,normFor:normFor,flowOf:flowOf,parseProgram:parseProgram,hasFlow:hasFlow,lex:lex,tag:tag,stateText:stateText,evaluate:evaluate,fmt:fmt,num:num,same:same,newState:newState,decide:decide,TAG:TAG};
+  return {replay:replay,prime:prime,stats:stats,runLine:runLine,normFor:normFor,flowOf:flowOf,parseProgram:parseProgram,hasFlow:hasFlow,lex:lex,tag:tag,stateText:stateText,evaluate:evaluate,fmt:fmt,num:num,same:same,newState:newState,decide:decide,TAG:TAG};
 })(typeof Jev!=='undefined'?Jev:require('./jev.js'));
 if(typeof module!=='undefined'&&module.exports) module.exports=NLBoard;
 
@@ -3286,7 +3355,8 @@ function trainStatus(){
   });
   var avg=conf.length?Math.round(conf.reduce(function(a,b){return a+b;},0)/conf.length*100):0;
   $('tpModel').textContent=JEV?_T('Jev（{url}）· 平均信心 {p}%',{url:String(JEV.baseUrl).replace(/^https?:\/\//,''),p:avg}):_T('Jev（本機）· 平均信心 {p}%',{p:avg});
-  $('tpModel').title=JEV&&jevLast?'asked '+jevLast.asked+' · answered '+jevLast.updated+' · failed '+jevLast.failed:'';
+  var jst=NLBoard.stats?NLBoard.stats():null;
+  $('tpModel').title=JEV&&jevLast?('asked '+jevLast.asked+' · answered '+jevLast.updated+' · failed '+jevLast.failed+(jst&&jst.pending?' · still waiting '+jst.pending:'')):'';
   $('tpStep').textContent=(k+1)+' / '+T.length;
   $('tpFirst').disabled=$('tpPrev').disabled=k<0; $('tpNext').disabled=$('tpLast').disabled=k>=T.length-1;
 }
