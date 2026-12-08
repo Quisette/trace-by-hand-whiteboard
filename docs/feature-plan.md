@@ -55,7 +55,7 @@ This plan targets `claude/elegant-goldberg-wsp7p3`. It is based on the existing 
 
 **Tests:** Browser scenarios for local mode, successful connection, 401, network failure, absent model-list support, model change and delayed replies. Verify exports exclude credentials and that connection failures remain visible without breaking offline editing.
 
-### 5. Expand the practice script to graph traversal — L
+### 5. Expand the practice script to graph traversal — L — **implemented, see "Done" below** (iterative BFS; disconnected-node scanning beyond one component not added)
 
 **Learner benefit:** BFS/DFS exercises connect queues, visited sets and graph structure in one trace instead of stopping at array problems.
 
@@ -90,6 +90,30 @@ Tests: `node tests/jev-remote.js` (9 tests) covers refused answers of eight diff
 
 Still open from this item: a "retry now" control for the user, and showing per-line which provider answered a sentence. *(Both are now done under item 4 below.)*
 
+### Graph traversal in the practice script (`src/nlboard.js`, `src/trainer.js`, `tests/graph.js`)
+
+**Adjacency list.** A new `graph` component holds an insertion-ordered adjacency list: `[[nodeId, [nbr…]], …]`. Node ids are **integer** ids rendered as strings internally (`add 3 to G`, `put 1 -> 2 into G`); `G[u]` evaluates to `u`'s insertion-ordered neighbour list; `len(G)`, `v in G`, `for u in G`, `for v in G[u]` read it. Every `add`-ed node is kept (including disconnected); `put a -> b` auto-creates both endpoint nodes; `put` on an existing edge is a no-op; `remove n from G` deletes a node and all incident edges; duplicate edges are not repeated. `graph G` makes a directed graph; `undirected graph G` records both `a→b` and `b→a`. Syntax:
+
+```
+graph g
+add 0 to g
+add 4 to g                      # disconnected
+put 0 -> 1 into g
+put 0 -> 2 into g               # insertion order sets neighbour order
+put 1 -> 3 into g
+```
+```
+for u in G:                     # iterate node ids
+for v in G[u]:                  # iterate neighbours in insertion order
+```
+The canvas renders the adjacency list as a two-column grid (node → neighbours); per-step diffs cover `adj` changes.
+
+**BFS reference (`CASES['graph-bfs']`).** `check()` verifies against a reference BFS over the graph on the board (source `variable source = …`, default 0): source must be a node; discovery order; neighbour insertion order; no node visited twice; edges already pointing at discovered nodes don't re-discover; disconnected nodes are not reached from `source`. Reference event traces = the actual `push` / `pop` sequence on `q`; source + one `order` append per discovery; `sameAnswer` is discovery order. A generated **BFS practice script** is `demo`. Condition `v not in seen`. Break/continue… unaffected. **Guards** still apply (1,000 rounds / 3,000 steps).
+
+**Go.** `goCode('graph-bfs', …)` emits `func bfs(g map[int][]int, source int) []int`, a `map[int][]int` adjacency map rendered from the board (slices preserve insertion order; empty nodes kept; integer ids required; non-numeric ids get a TODO), a skeleton (`G.skeleton`) or full reference solution (`opts.solution`), and a table test: the traced example + canned insertion-order/cycle/disconnected cases. Duplicate-edge collapse happens at construction; `tests/graph.js` checks it. Tests `go test` the generated full solution in a real module; skeleton `go build`. **`decls()` emits Go adjacency maps for `graph` components in free-practice skeletons too.**
+
+**Tests** (`tests/graph.js`, 10 tests): create/add/duplicate/remove, insertion order, directed + undirected, disconnected, empty, cycles, stable order, G[u], BFS output, check pass/fail + first mismatch, Go skeleton compile + full `go test`. 
+
 ### Per-step changes are shown (`src/nlboard.js`, `tests/trace-diff.js`)
 
 - `replay()` snapshots the program state before each step and diffs it after (`snapState`/`diffStates`), so every trace entry carries `changes`: compact `{key,name,type,field,from,to}` records (created component, pointer index, variable value, container cells, dict rows, highlights, answer). `describeChanges()` renders them in words ("`seen[2] = 0`", "`st: push 3`", "`i: nums[0] → nums[1]`"). A step whose handler failed records no changes — failed intent attempts are rolled back before the snapshot is compared, so nothing leaks.
@@ -118,10 +142,9 @@ Existing entry points are `node tests/run.js`, `node tests/jev-api.js`, `node te
 
 Before broadening features, provide a documented local dependency setup and one command that runs the three Node suites and the browser suite. Replace the new loop suite's shared module-cache assumptions with a fresh module instance or an interpreter factory: names are reduced to tags, so renaming variables alone does not isolate inference state. Separate direct classifier tests from HTTP/prime integration tests so an early fixture-capture failure does not cascade through otherwise independent cases.
 
-## What is next (items 1–4 above are done)
+## What is next (items 1–5 above are done)
 
-1. **Graph traversal in the script** (item 5): adjacency lists the interpreter can read, one BFS reference case, Go generation.
-2. **Multilingual intent benchmark** (item 6): a shared phrase → expected-board table, held-out paraphrases, confusion counts.
-3. **Tooling:** one documented command for all Node suites plus the browser suite, and fresh-interpreter isolation in tests (names are reduced to tags, so renaming variables alone does not isolate inference state).
+1. **Multilingual intent benchmark** (item 6): a shared phrase → expected-board table, held-out paraphrases, confusion counts.
+2. **Tooling:** one documented command for all Node suites plus the browser suite, and fresh-interpreter isolation in tests (names are reduced to tags, so renaming variables alone does not isolate inference state).
 
 Keep structural parsing, indentation, arithmetic and execution deterministic. Expand Jev's questions when a learner's phrasing introduces a real interpretation choice, with a benchmark and an understandable fallback.

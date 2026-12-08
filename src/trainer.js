@@ -126,6 +126,88 @@ var Trainer=(function(NL){
       imports:['testing']
     }
   };
+  CASES['graph-bfs']={
+    id:0, slug:'graph-bfs', title:'Graph BFS',
+    /* BFS on an adjacency list. Node ids are integers. Edges keep insertion order; node ids are discovered
+       in queue order; disconnected nodes are not reached from `source`. The `g` component type in the
+       practice script holds the same adjacency list. */
+    inputs:function(st){
+      var g=find(st,['graph'],'g')||find(st,['graph']);
+      if(!g) return {err:'need a graph (e.g. "graph g", then "put 0 -> 1 into g")'};
+      var src=0, v=st.byName.source;
+      if(v&&v.type==='var'&&/^-?\d+$/.test(v.value)) src=+v.value;
+      return {g:(g.adj||[]).map(function(r){return [+r[0],(r[1]||[]).map(function(x){return +x;})];}),source:src};
+    },
+    solve:function(inp){
+      var adj={};
+      (inp.g||[]).forEach(function(r){var k=String(r[0]); adj[k]=[];});   // every node, disconnected included
+      (inp.g||[]).forEach(function(r){adj[String(r[0])]=(r[1]||[]).slice();});
+      var src=String(inp.source==null?0:inp.source), ops=[], steps=[];
+      if(!adj[src]) return {answer:[],ops:[],steps:[{err:'source '+src+' is not a node'}]};
+      var seen={}; seen[src]=true;
+      var q=[numOf(src)], out=[numOf(src)];
+      ops.push({t:'push',v:numOf(src)}); steps.push({t:'push',v:numOf(src)});
+      function numOf(s){return /^-?\d+(\.\d+)?$/.test(s)?+s:s;}
+      while(q.length){
+        var u=q.shift(); ops.push({t:'pop',v:u}); steps.push({t:'pop',v:u});
+        var nbrs=adj[String(u)]||[];
+        nbrs.forEach(function(v){
+          if(!seen[String(v)]){seen[String(v)]=true; q.push(v); out.push(v); ops.push({t:'push',v:v}); steps.push({t:'push',v:v});}
+        });
+      }
+      return {answer:out,ops:ops,steps:steps};
+    },
+    demo:function(inp){
+      var g=inp.g||inp.adj||[], src=inp.source==null?0:inp.source, L=['title: Graph BFS','graph g'];
+      g.forEach(function(r){L.push('add '+r[0]+' to g');});
+      g.forEach(function(r){(r[1]||[]).forEach(function(v){L.push('put '+r[0]+' -> '+v+' into g');});});
+      L.push('queue q','set seen','variable source = '+src,'array order','if source not in g:','  return []','push source onto q','add source to seen','append source to order',
+        'while q:','  u = pop q','  for v in g[u]:','    if v not in seen:','      push v onto q','      add v to seen','      append v to order','return order');
+      return L;
+    },
+    loopDemo:function(inp){return this.demo(inp);},
+    compare:function(ref,st,inp,out){
+      var stk=st.comps.filter(function(c){return c.type==='queue';})[0]; if(!stk) return;
+      var myEvs=st.events.filter(function(e){return (e.t==='push'||e.t==='pop')&&e.box===stk.name;});
+      var mine=myEvs.map(function(e){return e.t+' '+e.v;});
+      var want=ref.ops.map(function(o){return o.t+' '+o.v;}), bad=-1;
+      for(var k=0;k<Math.max(mine.length,want.length);k++) if(mine[k]!==want[k]){bad=k;break;}
+      out.push(bad<0?{ok:true,msg:'queue operations match ('+mine.length+')'}:{ok:false,msg:'queue op #'+(bad+1)+': you did "'+(mine[bad]||'nothing')+'", the reference does "'+(want[bad]||'nothing')+'"',mismatch:{kind:'queue',at:bad,ev:myEvs[bad]||myEvs[myEvs.length-1]||null}});
+    },
+    sameAnswer:function(a,b){return fmt(a)===fmt(b);},
+    go:{
+      fn:'bfs', sig:'func bfs(g map[int][]int, source int) []int', params:['g','source'], zero:'nil',
+      solution:[
+        'if _, ok := g[source]; !ok {','\treturn nil','}',
+        'seen := map[int]bool{source: true}',
+        'q := []int{source}',
+        'out := []int{source}',
+        'for len(q) > 0 {','\tu := q[0]; q = q[1:]',
+        '\tfor _, v := range g[u] {','\t\tif !seen[v] {','\t\t\tseen[v] = true','\t\t\tq = append(q, v)','\t\t\tout = append(out, v)','\t\t}','\t}','}','return out'],
+      skeleton:[
+        '// Build seen / q / out from your trace; source is in the first push.',
+        '// Each pop (u) scans g[u] in insertion order.',
+        '// Add a node to seen AND q AND out the first time you see it.',
+        '// Remember: nodes not reachable from source stay out; disconnected components need their own scans.',
+        '// return the discovery order.',
+        'return nil'],
+      tests:[
+        {g:[[0,[1,2]],[1,[3]],[2,[3]],[3,[4]],[4,[]]],source:0,want:[0,1,2,3,4]},
+        {g:[[0,[2,1]],[1,[]],[2,[1]],[3,[]]],source:0,want:[0,2,1]},
+        {g:[[0,[1]],[1,[2]],[2,[0]]],source:1,want:[1,2,0]},
+        {g:[[0,[]],[1,[]]],source:0,want:[0]},
+        {g:[],source:0,want:null}],
+      fields:['g map[int][]int','source int','want []int'],
+      lit:function(t){
+        var keys=(t.g||[]).map(function(r){return r[0];}).sort(function(a,b){return a-b;});
+        var body=keys.map(function(k){var r=(t.g||[]).filter(function(x){return x[0]===k;})[0]; return k+': []int{'+(r[1]||[]).join(', ')+'}';});
+        var want=t.want?'[]int{'+t.want.join(', ')+'}':'nil';
+        return '{map[int][]int{'+body.join(', ')+'}, '+t.source+', '+want+'}';},
+      call:'got := bfs(c.g, c.source)',
+      check:['if !reflect.DeepEqual(got, c.want) {','\tt.Errorf("bfs(%v, %d) = %v, want %v", c.g, c.source, got, c.want)','}'],
+      imports:['reflect','testing']
+    }
+  };
   function byPid(pid){for(var k in CASES)if(CASES[k].id===pid)return k;return null;}
   /* 沒選題目時，從標題猜：「title: 1. Two Sum」 */
   function guess(st){
@@ -166,7 +248,7 @@ var Trainer=(function(NL){
     out.forEach(function(x){
       if(x.ok) return;
       var m=x.mismatch||{}, step=null;
-      if(m.kind==='pointer'||m.kind==='stack'){ step=stepForEvent(run,m.ev); if(step==null) step=returnStep(run); }
+      if(m.kind==='pointer'||m.kind==='stack'||m.kind==='queue'){ step=stepForEvent(run,m.ev); if(step==null) step=returnStep(run); }
       else if(m.kind==='dict'){ step=lastChangeStep(run,m.dictName,'rows'); if(step==null) step=returnStep(run); }
       else if(m.kind==='answer'){ step=returnStep(run); }
       else if(x.lines&&x.lines.length){ step=stepForLineId(run,x.lines[0]); if(step==null&&m.lineId!=null) step=stepForLineId(run,m.lineId); }
@@ -219,6 +301,14 @@ var Trainer=(function(NL){
       else if(c.type==='set'){put(n+' := map['+goType(c.cells,isStr)+']bool{}','set "'+c.name+'" on your board');used.push(n);}
       else if(c.type==='stack'||c.type==='queue'){put(n+' := []'+goType(c.cells,isStr)+'{}',c.type+' "'+c.name+'"'+(c.type==='stack'?': push = append, pop = '+n+'[:len('+n+')-1]':': pop front = '+n+'[1:]'));used.push(n);}
       else if(c.type==='array'||c.type==='string'){var t=goType(c.cells,c.type==='string');put(n+' := []'+t+'{'+c.cells.map(function(v){return goVal(v,t);}).join(', ')+'}');used.push(n);}
+      else if(c.type==='graph'){ // adjacency list → map[int][]int（鄰居 order 保留；空點也留）
+        var numeric=c.adj&&c.adj.every(function(r){
+          return /^-?\d+$/.test(String(r[0])) && (r[1]||[]).every(function(x){return /^-?\d+$/.test(String(x));});
+        });
+        if(numeric){
+          var entries=(c.adj||[]).slice().sort(function(a,b){return +a[0]-+b[0];}).map(function(r){return r[0]+': []int{'+(r[1]||[]).join(', ')+'}';});
+          put(n+' := map[int][]int{'+entries.join(', ')+'}','graph "'+c.name+'" adjacency list');used.push(n);
+        } else {put(n+' := map[int][]int{/* TODO: node ids must be integers */}','graph "'+c.name+'"');used.push(n);} }
       else if(c.type==='pointer'){var a=st.comps.filter(function(x){return x.key===c.target;})[0]; if(flow){put('var '+n+' int','pointer "'+c.name+'"');used.push(n);} else loops.push({n:n,over:a?a.name:null});}
       else if(c.type==='var'){var vt2=goType([c.value],isStr);put('var '+n+' '+vt2,c.name+' = '+c.value+' at the end of your trace');used.push(n);}
     });
@@ -328,6 +418,10 @@ var Trainer=(function(NL){
     }
     var G=C.go, inp=C.inputs(st), body2;
     if(opts.solution) body2=G.solution;
+    else if(G.skeleton){   // canonical skeleton (e.g. graph BFS): fill in, don't re-derive
+      body2=G.skeleton.slice();
+      // board declarations are only injected when there are no pre-written TODOs? keep it minimal:
+    }
     else {
       var flow=NL.hasFlow(lines), d=decls(st,G.params,caseId==='valid-parentheses',flow);
       body2=d.D.slice();
@@ -342,7 +436,7 @@ var Trainer=(function(NL){
     if(!inp.err){var ref=C.solve(inp), ex=Object.assign({},inp,{want:ref.answer});
       cases.push('\t\t'+G.lit(ex)+', // traced on your whiteboard'+(st.answer!==undefined&&!C.sameAnswer(st.answer,ref.answer)?' (your trace said '+fmt(st.answer)+')':''));}
     G.tests.forEach(function(t){cases.push('\t\t'+G.lit(t)+',');});
-    var sol=['package solution','','// '+C.id+'. '+C.title+' — https://leetcode.com/problems/'+C.slug+'/','//','// Whiteboard trace:','//'].concat(trace,[G.sig+' {'],body2.map(function(x){return '\t'+x;}),['}','']).join('\n');
+    var sol=['package solution','',(C.id?'// '+C.id+'. '+C.title+' — https://leetcode.com/problems/'+C.slug+'/':'// '+C.title),'//','// Whiteboard trace:','//'].concat(trace,[G.sig+' {'],body2.map(function(x){return '\t'+x;}),['}','']).join('\n');
     var test=['package solution','','import (',G.imports.map(function(i){return '\t"'+i+'"';}).join('\n'),')','','func Test'+G.fn[0].toUpperCase()+G.fn.slice(1)+'(t *testing.T) {','\tcases := []struct {',alignFields(G.fields).map(function(f){return '\t\t'+f;}).join('\n'),'\t}{'].concat(cases,['\t}','\tfor _, c := range cases {','\t\t'+G.call],G.check.map(function(x){return '\t\t'+x;}),['\t}','}','']).join('\n');
     return {'solution.go':sol,'solution_test.go':test};
   }

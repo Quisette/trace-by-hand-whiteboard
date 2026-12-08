@@ -40,6 +40,7 @@ Open **✎ Practice script** in the left panel. It turns a LeetCode problem into
 |---|---|
 | loops | `for x in nums:` · `for i, x in enumerate(nums):` · `for i over nums:` (a pointer walks the array) · `for i in range(n)` / `range(a, b, step)` · `for i from 1 to 5` · `for k, v in seen.items():` · `while n > 0:` · `while st:` · `repeat 3 times` |
 | branches | `if need in seen:` · `elif x > 3:` · `else:` · conditions can use `and` / `or` / `not`, `in` / `not in`, `is empty`, `== != < > <= >=` |
+| graphs | `graph g` / `undirected graph g` · `add 3 to g` · `put 1 -> 2 into g` · `remove 3 from g` · `g[u]` (insertion-ordered neighbours) · `for v in g[u]:` · BFS check `graph-bfs`. Integer node ids; disconnected nodes kept. |
 | jumps | `break` · `continue` · `return …` (stops the whole script; lines after it are shown as not run) |
 | values | `a = st[-1]` · `top = pop st` / `top = st.pop()` · `peek st` · `len(nums)` · `x += 1` / `x++` |
 | Chinese | `對每個 x 在 nums 裡` · `如果 … 否則` · `當 n > 0` · `重複 3 次` · `跳出` · `繼續` |
@@ -88,6 +89,7 @@ tests/jev-api.js      # Jev API tests: wire format, validation, server + client,
 tests/jev-loop.js     # Jev's loop questions: the header choice question, loop kinds, prime() over a real API
 tests/jev-remote.js   # remote answers: validation, cache keyed by endpoint/model, retries, bounds
 tests/trace-diff.js   # per-step changes, first-mismatch steps, Jev provenance and retryNow
+tests/graph.js        # graph component, BFS reference, generated Go for graph traversal
 tests/e2e.js          # browser test of the practice script (Playwright)
 training/go/          # Go generated from the built-in example traces
 i18n/                 # UI translations; keys are the Traditional Chinese source strings
@@ -112,6 +114,7 @@ node tests/jev-api.js                               # SDK_PYTHON=/path/to/python
 node tests/jev-loop.js                              # Jev's for/while questions
 node tests/jev-remote.js                            # remote Jev answers: validation, cache, retries
 node tests/trace-diff.js                            # per-step changes, first-mismatch steps, provenance
+node tests/graph.js                                 # graph component, BFS reference, generated Go
 python3 build.py && NODE_PATH=$(npm root -g) node tests/e2e.js
 (cd training/go && go test ./...)
 ```

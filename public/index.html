@@ -887,13 +887,14 @@ if(typeof module!=='undefined'&&module.exports) module.exports=JevClient;
  * right after that line (stepping through a trace).
  */
 var NLBoard=(function(J){
-  var TAG={array:'ARR',string:'STRG',pointer:'PTR',var:'VAR',stack:'STK',queue:'QUE',dict:'MAP',set:'SET',title:'TXT',note:'TXT'};
-  var CONTAINERS=['stack','queue','set','array','string','dict'];
+  var TAG={array:'ARR',string:'STRG',pointer:'PTR',var:'VAR',stack:'STK',queue:'QUE',dict:'MAP',set:'SET',title:'TXT',note:'TXT',graph:'GRAPH'};
+  var CONTAINERS=['stack','queue','set','array','string','dict','graph'];
 
   /* ---------- 詞法 ---------- */
   var KW=(('a an the of with at to into onto in on from by as be is are was it its this that then now and or so let set make create new add put push pop append enqueue dequeue insert remove delete erase '+
     'move moves moved advance step increment decrement inc dec go goes left right next back forward update becomes become becoming change changes store record mark marked highlight unmark done visited cross '+
     'return returns answer result output is isn not no yes check verify whether does contains contain has empty top front pointer pointers array list string str var variable variables stack queue deque '+
+    'graph digraph dag undirected directed '+
     'dict map hashmap hash dictionary set hashset title note comment problem called named name value values key keys index at cell element item one equal equals same true false null none nil len size '+
     'we our i\'ll ill should must first last call push_back pop_back popleft get still keep found find need needed for each over across range enumerate while elif else otherwise break continue repeat times loop iterate foreach through peek').split(' ')).reduce(function(m,w){m[w]=1;return m;},{});
   var SOFT={i:1,x:1,j:1,k:1,need:1,top:1,left:1,right:1,result:1,answer:1,cur:1,prev:1,next:1,first:1,last:1,set:0}; // 常被拿來當名字的字
@@ -942,16 +943,19 @@ var NLBoard=(function(J){
   /* ---------- Jev 的題目 ---------- */
   var INTENTS={
     create:['array ID = LIST','array ID LIST','make an array ID with LIST','create array ID','new array ID','list ID = LIST','string ID = STR','string ID','new stack ID','stack ID','empty stack ID','make a stack called ID','queue ID','create a queue ID','dict ID','make a dict called ID','hash map ID','map ID','set ID','a set ID','make a set called ID','variable ID = NUM','var ID = NUM','variable ID','pointer ID at ARR [ NUM ]','pointer ID on ARR','pointer ID at NUM','pointer ID','add a pointer ID','title','title :','problem :','note','note :','comment :',
+      'graph ID','create graph ID','new graph ID','graph ID = ?','undirected graph ID','directed graph ID','make a graph called ID','empty graph ID','adjacency list ID','network ID','圖 ID','图 ID','網路 ID','网络 ID','有 向 圖 ID','無 向 圖 ID','无 向 图 ID','建 立 圖 ID','建 立 图 ID','無向圖 ID','无向图 ID',
       '陣 列 ID = LIST','数 组 ID = LIST','建 立 陣 列 ID','新 增 堆 疊 ID','堆 疊 ID','栈 ID','佇 列 ID','队 列 ID','字 典 ID','建 立 字 典 ID','集 合 ID','變 數 ID = NUM','变 量 ID = NUM','字 串 ID = STR','指 標 ID 指 向 ARR [ NUM ]','指 针 ID','題 目 :','便 利 貼 :','筆 記'],
     assign:['ID = NUM','ID = ARR [ PTR ]','ID = STRG [ PTR ]','ID = pop STK','VAR = pop STK','ID = STK . pop ( )','VAR = STK . pop ( )','ID = STK [ NUM ]','VAR = dequeue QUE','VAR = STRG [ PTR ]','ID = VAR - ID','VAR = NUM','VAR = VAR - VAR','VAR = ARR [ PTR ]','set VAR to NUM','set ID to NUM','let VAR be NUM','VAR becomes NUM','update VAR to NUM','change VAR to NUM','PTR = NUM','move PTR to NUM','PTR moves to NUM','move PTR to index NUM','advance PTR','increment PTR','PTR ++','PTR += NUM','PTR --','decrement PTR','move PTR right','move PTR left','step PTR forward','ARR [ NUM ] = NUM','VAR += NUM','VAR ++','ID = STR',
       '把 VAR 設 為 NUM','VAR 改 成 NUM','PTR 移 到 NUM','PTR 往 右','PTR 往 左','PTR 右 移','PTR 指 向 NUM','PTR 前 進'],
     push:['push NUM to STK','push NUM onto STK','push ARR [ PTR ] onto STK','push STR onto STK','STK push NUM','STK . push ( NUM )','append NUM to ARR','append NUM to QUE','enqueue NUM','enqueue NUM into QUE','add NUM to QUE','add NUM to SET','SET add NUM','SET . add ( NUM )','insert NUM into SET','push','append','enqueue',
-      '把 NUM 推 入 STK','NUM 推 入 STK','推 入 STK','把 NUM 放 進 SET','NUM 加 入 QUE','NUM 加 入 SET','加 入 SET','壓 入 STK','压 入'],
+      '把 NUM 推 入 STK','NUM 推 入 STK','推 入 STK','把 NUM 放 進 SET','NUM 加 入 QUE','NUM 加 入 SET','加 入 SET','壓 入 STK','压 入',
+      'add NUM to GRAPH','add node NUM to GRAPH','node NUM in GRAPH','GRAPH add NUM','add NUM into GRAPH'],
     pop:['pop STK','pop from STK','pop the top of STK','STK . pop ( )','STK pop','pop QUE','dequeue QUE','dequeue','pop front of QUE','QUE . popleft ( )','pop STR from STK','pop',
       '彈 出 STK','STK 彈 出','弹 出','從 QUE 取 出','出 隊'],
     put:['put NUM -> NUM into MAP','put NUM : NUM in MAP','put VAR -> PTR into MAP','put ID -> PTR into MAP','MAP [ NUM ] = NUM','MAP [ VAR ] = PTR','store NUM -> NUM in MAP','record NUM : NUM in MAP','add NUM : NUM to MAP','add NUM -> NUM to MAP','MAP put NUM NUM','put',
+      'put NUM -> NUM into GRAPH','add edge NUM -> NUM to GRAPH','edge NUM -> NUM in GRAPH','add edge NUM -> NUM','add an edge from NUM to NUM in GRAPH','GRAPH add edge NUM NUM','add edge NUM -> NUM to GRAPH',
       '把 NUM : NUM 放 進 MAP','把 VAR -> PTR 放 進 MAP','MAP 記 下 NUM -> NUM','存 入 MAP'],
-    remove:['remove NUM from SET','remove NUM from MAP','delete NUM from MAP','delete key NUM from MAP','erase NUM from SET','SET remove NUM','remove',
+    remove:['remove NUM from SET','remove NUM from MAP','delete NUM from MAP','delete key NUM from MAP','erase NUM from SET','SET remove NUM','remove NUM from GRAPH','remove node NUM from GRAPH','remove',
       '從 SET 移 除 NUM','SET 刪 掉 NUM','刪 除 MAP NUM'],
     mark:['highlight ARR [ NUM ]','highlight ARR [ PTR ]','mark ARR [ PTR ] as done','mark ARR [ NUM ] done','cross out ARR [ NUM ]','highlight ARR NUM','mark STRG [ PTR ]',
       '標 記 ARR [ NUM ]','ARR [ NUM ] 標 黃','劃 掉 ARR [ NUM ]'],
@@ -970,7 +974,8 @@ var NLBoard=(function(J){
     dict:['dict','map','hashmap','hash map','dictionary','字 典','雜 湊','哈 希 表','映 射','辞 書'],
     set:['set','hashset','a set','集 合'],
     title:['title','problem','題 目','标 题','標 題','题 目'],
-    note:['note','comment','sticky','便 利 貼','筆 記','說 明','备 注','メ モ']
+    note:['note','comment','sticky','便 利 貼','筆 記','說 明','备 注','メ モ'],
+    graph:['graph','digraph','directed graph','undirected graph','graph node','network','adjacency list','圖','图','網路','网络','有 向 圖','無 向 圖','无 向 图']
   };
   var NEG={yes:['not','isn\'t','is not','not in','no','!=','false','不','沒 有','没 有','非','不 在','不 是'],no:['is','in','yes','==','在','是','有']};
   var STEP_LEFT=['decrement PTR','PTR --','move PTR left','move PTR back','PTR moves left','PTR 往 左','PTR 左 移','PTR 後 退','上 一 格'],
@@ -1143,6 +1148,7 @@ var NLBoard=(function(J){
       case 'var': return num(c.value);
       case 'pointer': return c.idx;
       case 'dict': var o={}; c.rows.forEach(function(r){o[r[0]]=num(r[1]);}); return o;
+      case 'graph': var o2={}; (c.adj||[]).forEach(function(r){o2[r[0]]=(r[1]||[]).map(num);}); return o2;   // node id → neighbours, in insertion order
       case 'title': case 'note': return c.text;
       default: return c.cells.map(num);
     }
@@ -1221,6 +1227,7 @@ var NLBoard=(function(J){
     if(type==='var') c.value='';
     else if(type==='pointer'){c.target=null;c.idx=0;}
     else if(type==='dict') c.rows=[];
+    else if(type==='graph') c.adj=[];   // adjacency list：[[nodeId, [neighbour ids…]], …]（insertion order；node ids as strings）
     else if(type==='title'||type==='note') c.text='';
     else c.cells=[];
     if(type==='array'||type==='string'){c.hl=[];c.done=[];}
@@ -1232,7 +1239,7 @@ var NLBoard=(function(J){
    * {key,name,type,field,from,to} 的短清單；describeChanges 把它寫成人話。 */
   function snapComp(c){
     var o={key:c.key,line:c.line,type:c.type,name:c.name||''};
-    ['value','idx','target','cells','rows','text','hl','done','ret','loopVar','color'].forEach(function(f){if(c[f]!==undefined)o[f]=JSON.parse(JSON.stringify(c[f]));});
+    ['value','idx','target','cells','rows','adj','text','hl','done','ret','loopVar','color'].forEach(function(f){if(c[f]!==undefined)o[f]=JSON.parse(JSON.stringify(c[f]));});
     return o;
   }
   function snapState(st){
@@ -1253,7 +1260,7 @@ var NLBoard=(function(J){
     }
     for(var key2 in ma){ if(!mb[key2]) push({key:key2,name:ma[key2].name,type:ma[key2].type,field:'remove',from:JSON.parse(JSON.stringify(ma[key2])),to:null}); }
     for(var key3 in mb){ if(!ma[key3]) continue; var x=ma[key3], y=mb[key3];
-      ['value','idx','target','cells','rows','text','hl','done','ret'].forEach(function(f){
+      ['value','idx','target','cells','rows','adj','text','hl','done','ret'].forEach(function(f){
         if(JSON.stringify(x[f])!==JSON.stringify(y[f])){
           var ch={key:key3,name:y.name,type:y.type,field:f,from:x[f]===undefined?null:JSON.parse(JSON.stringify(x[f])),to:y[f]===undefined?null:JSON.parse(JSON.stringify(y[f]))};
           if(f==='idx'||f==='target'){ch.arr=arrName(b,y.target); ch.arrFrom=arrName(a,x.target);}
@@ -1306,6 +1313,14 @@ var NLBoard=(function(J){
         Object.keys(B).forEach(function(k){ if(!(k in A)) parts.push(nm+'['+fmt(k)+'] = '+fmt(B[k])); else if(String(A[k])!==String(B[k])) parts.push(nm+'['+fmt(k)+']: '+fmt(A[k])+' → '+fmt(B[k])); });
         Object.keys(A).forEach(function(k){ if(!(k in B)) parts.push(nm+'['+fmt(k)+'] removed'); });
         return parts.join(', ')||nm+' changed';
+      }
+      if(ch.field==='adj'){
+        var A2={}, B2={};
+        (ch.from||[]).forEach(function(r){A2[r[0]]=r[1]||[];}); (ch.to||[]).forEach(function(r){B2[r[0]]=r[1]||[];});
+        var parts2=[];
+        Object.keys(B2).forEach(function(k){ if(!(k in A2)) parts2.push(nm+' +node '+k); else if(JSON.stringify(A2[k])!==JSON.stringify(B2[k])) parts2.push(nm+'['+k+'] → '+(B2[k]||[]).join(',')); });
+        Object.keys(A2).forEach(function(k){ if(!(k in B2)) parts2.push(nm+' −node '+k); });
+        return parts2.join(', ')||nm+' changed';
       }
       if(ch.field==='hl'||ch.field==='done'){
         var added=(ch.to||[]).filter(function(i){return (ch.from||[]).indexOf(i)<0;});
@@ -1373,6 +1388,10 @@ var NLBoard=(function(J){
     var c2=addComp(st,blank(type,L.id,L.id,name));
     var eq=at(toks,'='), rest=toks.slice(eq>=0?eq+1:ni+1);
     var lit=rest.filter(function(t){return t.k==='list'||t.k==='str';})[0];
+    if(type==='graph'){
+      c2.undirected=toks.some(function(t){return t.k==='word'&&t.v==='undirected';});
+      return {sum:'+ graph '+name+(c2.undirected?' (undirected)':''),comp:c2};
+    }
     if(type==='array'||type==='stack'||type==='queue'||type==='set'||type==='string'){
       var vals=[];
       if(lit&&lit.k==='list') vals=listVals(lit.v);
@@ -1413,6 +1432,14 @@ var NLBoard=(function(J){
     throw new Error('cannot assign to '+c.type+' "'+c.name+'"');
   }
   function keyed(st,key){for(var i=0;i<st.comps.length;i++)if(st.comps[i].key===key)return st.comps[i];return null;}
+  /* ---------- graph：adjacency list。node ids 用字串；鄰居列表 insertion order；鄰居 id 輸出時盡量轉數字 ---------- */
+  function nodeId(v){return fmt(v);}
+  function numOrStr(s){return /^-?\d+(\.\d+)?$/.test(s)?+s:s;}
+  function adjRow(c,id){id=nodeId(id); return (c.adj||[]).filter(function(r){return r[0]===id;})[0]||null;}
+  function adjAddNode(c,id){id=nodeId(id); if(!adjRow(c,id)) (c.adj||(c.adj=[])).push([id,[]]); return adjRow(c,id);}
+  function adjAddEdge(c,a,b){a=nodeId(a);b=nodeId(b); var ra=adjAddNode(c,a); adjAddNode(c,b); if(ra[1].indexOf(b)<0) ra[1].push(b); if(c.undirected){var rb=adjRow(c,b); if(rb[1].indexOf(a)<0) rb[1].push(a);} }
+  function adjRemoveNode(c,id){id=nodeId(id); var n=c.adj.length; c.adj=c.adj.filter(function(r){return r[0]!==id;}); if(c.adj.length===n) throw new Error(id+' is not a node of '+c.name); c.adj.forEach(function(r){r[1]=r[1].filter(function(x){return x!==id;});}); }
+  function adjNodes(c){return (c.adj||[]).map(function(r){return numOrStr(r[0]);});}
   H.assign=function(L,toks,st,ans){
     var ops=['=','+=','-=','++','--'], oi=-1;
     toks.forEach(function(t,i){if(oi<0&&t.k==='sym'&&ops.indexOf(t.v)>=0)oi=i;});
@@ -1460,12 +1487,16 @@ var NLBoard=(function(J){
   };
   function putKV(c,k,v){k=fmt(k);v=fmt(v);var r=c.rows.filter(function(x){return x[0]===k;})[0]; if(r) r[1]=v; else c.rows.push([k,v]);}
   H.push=function(L,toks,st){
-    var box=comps(toks,['stack','queue','set','array','string'])[0]; if(!box) return null;
+    var box=comps(toks,['stack','queue','set','array','string','graph'])[0]; if(!box) return null;
     var rest=toks.filter(function(t){return t!==box;});
     // st.push(x) 形式
     var bi=toks.indexOf(box); if(toks[bi+1]&&toks[bi+1].v==='.'){rest=toks.slice(bi+3);}
     var et=trimParens(exprToks(rest,0)); if(!et.length) throw new Error('push what? e.g. "push 3 onto '+box.c.name+'"');
     var v=evaluate(et,st), vals=Array.isArray(v)&&et.length>1&&at(et,',')>=0?v:[v];
+    if(box.c.type==='graph'){   // add 3 to G：加一個點（id 3）
+      vals.forEach(function(x){adjAddNode(box.c,x);});
+      return {sum:box.c.name+' + node '+vals.map(fmt).join(', ')};
+    }
     vals.forEach(function(x){var s=fmt(x); if(box.c.type==='set'&&box.c.cells.indexOf(s)>=0) return; box.c.cells.push(s); st.events.push({t:'push',box:box.c.name,v:s,line:L.id});});
     return {sum:box.c.name+' ← '+vals.map(fmt).join(', ')};
   };
@@ -1480,19 +1511,21 @@ var NLBoard=(function(J){
     return {sum:box.c.name+' → '+v};
   };
   H.put=function(L,toks,st){
-    var box=comps(toks,['dict'])[0]; if(!box) return null;
+    var box=comps(toks,['dict','graph'])[0]; if(!box) return null;
     if(toks[toks.indexOf(box)+1]&&toks[toks.indexOf(box)+1].v==='[') return H.assign(L,toks,st,{delta:{score:0}});
     var rest=exprToks(toks.filter(function(t){return t!==box;}),0), si=-1;
     rest.forEach(function(t,i){if(si<0&&t.k==='sym'&&['->','=>',':',','].indexOf(t.v)>=0)si=i;});
     if(si<0) rest.forEach(function(t,i){if(si<0&&t.k==='word'&&t.v==='as')si=i;});
     if(si<0) throw new Error('put what? e.g. "put x -> i into '+box.c.name+'"');
     var k=evaluate(rest.slice(0,si),st), v=evaluate(rest.slice(si+1),st);
+    if(box.c.type==='graph'){ adjAddEdge(box.c,k,v); return {sum:box.c.name+'['+fmt(k)+'] + '+fmt(v)}; }
     putKV(box.c,k,v); st.events.push({t:'put',map:box.c.name,k:fmt(k),v:fmt(v),line:L.id});
     return {sum:box.c.name+'['+fmt(k)+'] = '+fmt(v)};
   };
   H.remove=function(L,toks,st){
-    var box=comps(toks,['set','dict','stack','queue','array'])[0]; if(!box) return null;
+    var box=comps(toks,['set','dict','stack','queue','array','graph'])[0]; if(!box) return null;
     var et=trimParens(exprToks(toks.filter(function(t){return t!==box;}),0)); var v=fmt(evaluate(et,st));
+    if(box.c.type==='graph'){adjRemoveNode(box.c,v); st.events.push({t:'remove',v:v,line:L.id}); return {sum:box.c.name+' − node '+v};}
     if(box.c.type==='dict'){var n=box.c.rows.length; box.c.rows=box.c.rows.filter(function(r){return r[0]!==v;}); if(n===box.c.rows.length) throw new Error(v+' is not a key of '+box.c.name);}
     else {var i=box.c.cells.indexOf(v); if(i<0) throw new Error(v+' is not in '+box.c.name); box.c.cells.splice(i,1);}
     st.events.push({t:'remove',box:box.c.name,v:v,line:L.id});
@@ -2000,6 +2033,88 @@ var Trainer=(function(NL){
       imports:['testing']
     }
   };
+  CASES['graph-bfs']={
+    id:0, slug:'graph-bfs', title:'Graph BFS',
+    /* BFS on an adjacency list. Node ids are integers. Edges keep insertion order; node ids are discovered
+       in queue order; disconnected nodes are not reached from `source`. The `g` component type in the
+       practice script holds the same adjacency list. */
+    inputs:function(st){
+      var g=find(st,['graph'],'g')||find(st,['graph']);
+      if(!g) return {err:'need a graph (e.g. "graph g", then "put 0 -> 1 into g")'};
+      var src=0, v=st.byName.source;
+      if(v&&v.type==='var'&&/^-?\d+$/.test(v.value)) src=+v.value;
+      return {g:(g.adj||[]).map(function(r){return [+r[0],(r[1]||[]).map(function(x){return +x;})];}),source:src};
+    },
+    solve:function(inp){
+      var adj={};
+      (inp.g||[]).forEach(function(r){var k=String(r[0]); adj[k]=[];});   // every node, disconnected included
+      (inp.g||[]).forEach(function(r){adj[String(r[0])]=(r[1]||[]).slice();});
+      var src=String(inp.source==null?0:inp.source), ops=[], steps=[];
+      if(!adj[src]) return {answer:[],ops:[],steps:[{err:'source '+src+' is not a node'}]};
+      var seen={}; seen[src]=true;
+      var q=[numOf(src)], out=[numOf(src)];
+      ops.push({t:'push',v:numOf(src)}); steps.push({t:'push',v:numOf(src)});
+      function numOf(s){return /^-?\d+(\.\d+)?$/.test(s)?+s:s;}
+      while(q.length){
+        var u=q.shift(); ops.push({t:'pop',v:u}); steps.push({t:'pop',v:u});
+        var nbrs=adj[String(u)]||[];
+        nbrs.forEach(function(v){
+          if(!seen[String(v)]){seen[String(v)]=true; q.push(v); out.push(v); ops.push({t:'push',v:v}); steps.push({t:'push',v:v});}
+        });
+      }
+      return {answer:out,ops:ops,steps:steps};
+    },
+    demo:function(inp){
+      var g=inp.g||inp.adj||[], src=inp.source==null?0:inp.source, L=['title: Graph BFS','graph g'];
+      g.forEach(function(r){L.push('add '+r[0]+' to g');});
+      g.forEach(function(r){(r[1]||[]).forEach(function(v){L.push('put '+r[0]+' -> '+v+' into g');});});
+      L.push('queue q','set seen','variable source = '+src,'array order','if source not in g:','  return []','push source onto q','add source to seen','append source to order',
+        'while q:','  u = pop q','  for v in g[u]:','    if v not in seen:','      push v onto q','      add v to seen','      append v to order','return order');
+      return L;
+    },
+    loopDemo:function(inp){return this.demo(inp);},
+    compare:function(ref,st,inp,out){
+      var stk=st.comps.filter(function(c){return c.type==='queue';})[0]; if(!stk) return;
+      var myEvs=st.events.filter(function(e){return (e.t==='push'||e.t==='pop')&&e.box===stk.name;});
+      var mine=myEvs.map(function(e){return e.t+' '+e.v;});
+      var want=ref.ops.map(function(o){return o.t+' '+o.v;}), bad=-1;
+      for(var k=0;k<Math.max(mine.length,want.length);k++) if(mine[k]!==want[k]){bad=k;break;}
+      out.push(bad<0?{ok:true,msg:'queue operations match ('+mine.length+')'}:{ok:false,msg:'queue op #'+(bad+1)+': you did "'+(mine[bad]||'nothing')+'", the reference does "'+(want[bad]||'nothing')+'"',mismatch:{kind:'queue',at:bad,ev:myEvs[bad]||myEvs[myEvs.length-1]||null}});
+    },
+    sameAnswer:function(a,b){return fmt(a)===fmt(b);},
+    go:{
+      fn:'bfs', sig:'func bfs(g map[int][]int, source int) []int', params:['g','source'], zero:'nil',
+      solution:[
+        'if _, ok := g[source]; !ok {','\treturn nil','}',
+        'seen := map[int]bool{source: true}',
+        'q := []int{source}',
+        'out := []int{source}',
+        'for len(q) > 0 {','\tu := q[0]; q = q[1:]',
+        '\tfor _, v := range g[u] {','\t\tif !seen[v] {','\t\t\tseen[v] = true','\t\t\tq = append(q, v)','\t\t\tout = append(out, v)','\t\t}','\t}','}','return out'],
+      skeleton:[
+        '// Build seen / q / out from your trace; source is in the first push.',
+        '// Each pop (u) scans g[u] in insertion order.',
+        '// Add a node to seen AND q AND out the first time you see it.',
+        '// Remember: nodes not reachable from source stay out; disconnected components need their own scans.',
+        '// return the discovery order.',
+        'return nil'],
+      tests:[
+        {g:[[0,[1,2]],[1,[3]],[2,[3]],[3,[4]],[4,[]]],source:0,want:[0,1,2,3,4]},
+        {g:[[0,[2,1]],[1,[]],[2,[1]],[3,[]]],source:0,want:[0,2,1]},
+        {g:[[0,[1]],[1,[2]],[2,[0]]],source:1,want:[1,2,0]},
+        {g:[[0,[]],[1,[]]],source:0,want:[0]},
+        {g:[],source:0,want:null}],
+      fields:['g map[int][]int','source int','want []int'],
+      lit:function(t){
+        var keys=(t.g||[]).map(function(r){return r[0];}).sort(function(a,b){return a-b;});
+        var body=keys.map(function(k){var r=(t.g||[]).filter(function(x){return x[0]===k;})[0]; return k+': []int{'+(r[1]||[]).join(', ')+'}';});
+        var want=t.want?'[]int{'+t.want.join(', ')+'}':'nil';
+        return '{map[int][]int{'+body.join(', ')+'}, '+t.source+', '+want+'}';},
+      call:'got := bfs(c.g, c.source)',
+      check:['if !reflect.DeepEqual(got, c.want) {','\tt.Errorf("bfs(%v, %d) = %v, want %v", c.g, c.source, got, c.want)','}'],
+      imports:['reflect','testing']
+    }
+  };
   function byPid(pid){for(var k in CASES)if(CASES[k].id===pid)return k;return null;}
   /* 沒選題目時，從標題猜：「title: 1. Two Sum」 */
   function guess(st){
@@ -2040,7 +2155,7 @@ var Trainer=(function(NL){
     out.forEach(function(x){
       if(x.ok) return;
       var m=x.mismatch||{}, step=null;
-      if(m.kind==='pointer'||m.kind==='stack'){ step=stepForEvent(run,m.ev); if(step==null) step=returnStep(run); }
+      if(m.kind==='pointer'||m.kind==='stack'||m.kind==='queue'){ step=stepForEvent(run,m.ev); if(step==null) step=returnStep(run); }
       else if(m.kind==='dict'){ step=lastChangeStep(run,m.dictName,'rows'); if(step==null) step=returnStep(run); }
       else if(m.kind==='answer'){ step=returnStep(run); }
       else if(x.lines&&x.lines.length){ step=stepForLineId(run,x.lines[0]); if(step==null&&m.lineId!=null) step=stepForLineId(run,m.lineId); }
@@ -2093,6 +2208,14 @@ var Trainer=(function(NL){
       else if(c.type==='set'){put(n+' := map['+goType(c.cells,isStr)+']bool{}','set "'+c.name+'" on your board');used.push(n);}
       else if(c.type==='stack'||c.type==='queue'){put(n+' := []'+goType(c.cells,isStr)+'{}',c.type+' "'+c.name+'"'+(c.type==='stack'?': push = append, pop = '+n+'[:len('+n+')-1]':': pop front = '+n+'[1:]'));used.push(n);}
       else if(c.type==='array'||c.type==='string'){var t=goType(c.cells,c.type==='string');put(n+' := []'+t+'{'+c.cells.map(function(v){return goVal(v,t);}).join(', ')+'}');used.push(n);}
+      else if(c.type==='graph'){ // adjacency list → map[int][]int（鄰居 order 保留；空點也留）
+        var numeric=c.adj&&c.adj.every(function(r){
+          return /^-?\d+$/.test(String(r[0])) && (r[1]||[]).every(function(x){return /^-?\d+$/.test(String(x));});
+        });
+        if(numeric){
+          var entries=(c.adj||[]).slice().sort(function(a,b){return +a[0]-+b[0];}).map(function(r){return r[0]+': []int{'+(r[1]||[]).join(', ')+'}';});
+          put(n+' := map[int][]int{'+entries.join(', ')+'}','graph "'+c.name+'" adjacency list');used.push(n);
+        } else {put(n+' := map[int][]int{/* TODO: node ids must be integers */}','graph "'+c.name+'"');used.push(n);} }
       else if(c.type==='pointer'){var a=st.comps.filter(function(x){return x.key===c.target;})[0]; if(flow){put('var '+n+' int','pointer "'+c.name+'"');used.push(n);} else loops.push({n:n,over:a?a.name:null});}
       else if(c.type==='var'){var vt2=goType([c.value],isStr);put('var '+n+' '+vt2,c.name+' = '+c.value+' at the end of your trace');used.push(n);}
     });
@@ -2202,6 +2325,10 @@ var Trainer=(function(NL){
     }
     var G=C.go, inp=C.inputs(st), body2;
     if(opts.solution) body2=G.solution;
+    else if(G.skeleton){   // canonical skeleton (e.g. graph BFS): fill in, don't re-derive
+      body2=G.skeleton.slice();
+      // board declarations are only injected when there are no pre-written TODOs? keep it minimal:
+    }
     else {
       var flow=NL.hasFlow(lines), d=decls(st,G.params,caseId==='valid-parentheses',flow);
       body2=d.D.slice();
@@ -2216,7 +2343,7 @@ var Trainer=(function(NL){
     if(!inp.err){var ref=C.solve(inp), ex=Object.assign({},inp,{want:ref.answer});
       cases.push('\t\t'+G.lit(ex)+', // traced on your whiteboard'+(st.answer!==undefined&&!C.sameAnswer(st.answer,ref.answer)?' (your trace said '+fmt(st.answer)+')':''));}
     G.tests.forEach(function(t){cases.push('\t\t'+G.lit(t)+',');});
-    var sol=['package solution','','// '+C.id+'. '+C.title+' — https://leetcode.com/problems/'+C.slug+'/','//','// Whiteboard trace:','//'].concat(trace,[G.sig+' {'],body2.map(function(x){return '\t'+x;}),['}','']).join('\n');
+    var sol=['package solution','',(C.id?'// '+C.id+'. '+C.title+' — https://leetcode.com/problems/'+C.slug+'/':'// '+C.title),'//','// Whiteboard trace:','//'].concat(trace,[G.sig+' {'],body2.map(function(x){return '\t'+x;}),['}','']).join('\n');
     var test=['package solution','','import (',G.imports.map(function(i){return '\t"'+i+'"';}).join('\n'),')','','func Test'+G.fn[0].toUpperCase()+G.fn.slice(1)+'(t *testing.T) {','\tcases := []struct {',alignFields(G.fields).map(function(f){return '\t\t'+f;}).join('\n'),'\t}{'].concat(cases,['\t}','\tfor _, c := range cases {','\t\t'+G.call],G.check.map(function(x){return '\t\t'+x;}),['\t}','}','']).join('\n');
     return {'solution.go':sol,'solution_test.go':test};
   }
@@ -3511,12 +3638,13 @@ function autoPos(c){
   return p;
 }
 function compItem(c,prev){
-  var sc=B.script, it=make(c.type==='title'?'title':c.type,0,0);
+  var sc=B.script, it=make(c.type==='title'?'title':c.type==='graph'?'grid':c.type,0,0);   // graph 沒有自己的元件：以二維陣列（adjacency list）呈現
   it.id='s'+c.key; it.src=c.key;
   if(prev) ['z','cbg','bg','color','dir'].forEach(function(k){if(prev[k]!=null) it[k]=prev[k];});
   if(c.type==='array'||c.type==='string'){it.name=c.name; it.cells=c.cells.slice(); it.hl=c.hl.slice(); it.done=c.done.slice();}
   else if(c.type==='stack'||c.type==='queue'||c.type==='set'){it.name=c.name; it.cells=c.cells.slice();}
   else if(c.type==='dict'){it.name=c.name; it.rows=c.rows.map(function(r){return r.slice();});}
+  else if(c.type==='graph'){it.name=c.name; it.rows=(c.adj||[]).map(function(r){return [r[0],(r[1]||[]).join(', ')];}); if(!it.rows.length) it.rows=[['','']]; it.rowLabel='node'; it.colLabel=c.undirected?'neighbours (undirected)':'neighbours';}
   else if(c.type==='var'){it.name=c.name; it.value=c.value; if(c.ret&&!it.bg) it.bg=2;}
   else if(c.type==='pointer'){it.name=c.name; if(!prev||prev.color==null) it.color=c.color; it._t=c.target; it._i=c.idx;}
   else it.text=c.text;

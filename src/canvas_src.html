@@ -1732,12 +1732,13 @@ function autoPos(c){
   return p;
 }
 function compItem(c,prev){
-  var sc=B.script, it=make(c.type==='title'?'title':c.type,0,0);
+  var sc=B.script, it=make(c.type==='title'?'title':c.type==='graph'?'grid':c.type,0,0);   // graph 沒有自己的元件：以二維陣列（adjacency list）呈現
   it.id='s'+c.key; it.src=c.key;
   if(prev) ['z','cbg','bg','color','dir'].forEach(function(k){if(prev[k]!=null) it[k]=prev[k];});
   if(c.type==='array'||c.type==='string'){it.name=c.name; it.cells=c.cells.slice(); it.hl=c.hl.slice(); it.done=c.done.slice();}
   else if(c.type==='stack'||c.type==='queue'||c.type==='set'){it.name=c.name; it.cells=c.cells.slice();}
   else if(c.type==='dict'){it.name=c.name; it.rows=c.rows.map(function(r){return r.slice();});}
+  else if(c.type==='graph'){it.name=c.name; it.rows=(c.adj||[]).map(function(r){return [r[0],(r[1]||[]).join(', ')];}); if(!it.rows.length) it.rows=[['','']]; it.rowLabel='node'; it.colLabel=c.undirected?'neighbours (undirected)':'neighbours';}
   else if(c.type==='var'){it.name=c.name; it.value=c.value; if(c.ret&&!it.bg) it.bg=2;}
   else if(c.type==='pointer'){it.name=c.name; if(!prev||prev.color==null) it.color=c.color; it._t=c.target; it._i=c.idx;}
   else it.text=c.text;

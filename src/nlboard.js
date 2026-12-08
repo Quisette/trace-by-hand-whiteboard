@@ -16,13 +16,14 @@
  * right after that line (stepping through a trace).
  */
 var NLBoard=(function(J){
-  var TAG={array:'ARR',string:'STRG',pointer:'PTR',var:'VAR',stack:'STK',queue:'QUE',dict:'MAP',set:'SET',title:'TXT',note:'TXT'};
-  var CONTAINERS=['stack','queue','set','array','string','dict'];
+  var TAG={array:'ARR',string:'STRG',pointer:'PTR',var:'VAR',stack:'STK',queue:'QUE',dict:'MAP',set:'SET',title:'TXT',note:'TXT',graph:'GRAPH'};
+  var CONTAINERS=['stack','queue','set','array','string','dict','graph'];
 
   /* ---------- 詞法 ---------- */
   var KW=(('a an the of with at to into onto in on from by as be is are was it its this that then now and or so let set make create new add put push pop append enqueue dequeue insert remove delete erase '+
     'move moves moved advance step increment decrement inc dec go goes left right next back forward update becomes become becoming change changes store record mark marked highlight unmark done visited cross '+
     'return returns answer result output is isn not no yes check verify whether does contains contain has empty top front pointer pointers array list string str var variable variables stack queue deque '+
+    'graph digraph dag undirected directed '+
     'dict map hashmap hash dictionary set hashset title note comment problem called named name value values key keys index at cell element item one equal equals same true false null none nil len size '+
     'we our i\'ll ill should must first last call push_back pop_back popleft get still keep found find need needed for each over across range enumerate while elif else otherwise break continue repeat times loop iterate foreach through peek').split(' ')).reduce(function(m,w){m[w]=1;return m;},{});
   var SOFT={i:1,x:1,j:1,k:1,need:1,top:1,left:1,right:1,result:1,answer:1,cur:1,prev:1,next:1,first:1,last:1,set:0}; // 常被拿來當名字的字
@@ -71,16 +72,19 @@ var NLBoard=(function(J){
   /* ---------- Jev 的題目 ---------- */
   var INTENTS={
     create:['array ID = LIST','array ID LIST','make an array ID with LIST','create array ID','new array ID','list ID = LIST','string ID = STR','string ID','new stack ID','stack ID','empty stack ID','make a stack called ID','queue ID','create a queue ID','dict ID','make a dict called ID','hash map ID','map ID','set ID','a set ID','make a set called ID','variable ID = NUM','var ID = NUM','variable ID','pointer ID at ARR [ NUM ]','pointer ID on ARR','pointer ID at NUM','pointer ID','add a pointer ID','title','title :','problem :','note','note :','comment :',
+      'graph ID','create graph ID','new graph ID','graph ID = ?','undirected graph ID','directed graph ID','make a graph called ID','empty graph ID','adjacency list ID','network ID','圖 ID','图 ID','網路 ID','网络 ID','有 向 圖 ID','無 向 圖 ID','无 向 图 ID','建 立 圖 ID','建 立 图 ID','無向圖 ID','无向图 ID',
       '陣 列 ID = LIST','数 组 ID = LIST','建 立 陣 列 ID','新 增 堆 疊 ID','堆 疊 ID','栈 ID','佇 列 ID','队 列 ID','字 典 ID','建 立 字 典 ID','集 合 ID','變 數 ID = NUM','变 量 ID = NUM','字 串 ID = STR','指 標 ID 指 向 ARR [ NUM ]','指 针 ID','題 目 :','便 利 貼 :','筆 記'],
     assign:['ID = NUM','ID = ARR [ PTR ]','ID = STRG [ PTR ]','ID = pop STK','VAR = pop STK','ID = STK . pop ( )','VAR = STK . pop ( )','ID = STK [ NUM ]','VAR = dequeue QUE','VAR = STRG [ PTR ]','ID = VAR - ID','VAR = NUM','VAR = VAR - VAR','VAR = ARR [ PTR ]','set VAR to NUM','set ID to NUM','let VAR be NUM','VAR becomes NUM','update VAR to NUM','change VAR to NUM','PTR = NUM','move PTR to NUM','PTR moves to NUM','move PTR to index NUM','advance PTR','increment PTR','PTR ++','PTR += NUM','PTR --','decrement PTR','move PTR right','move PTR left','step PTR forward','ARR [ NUM ] = NUM','VAR += NUM','VAR ++','ID = STR',
       '把 VAR 設 為 NUM','VAR 改 成 NUM','PTR 移 到 NUM','PTR 往 右','PTR 往 左','PTR 右 移','PTR 指 向 NUM','PTR 前 進'],
     push:['push NUM to STK','push NUM onto STK','push ARR [ PTR ] onto STK','push STR onto STK','STK push NUM','STK . push ( NUM )','append NUM to ARR','append NUM to QUE','enqueue NUM','enqueue NUM into QUE','add NUM to QUE','add NUM to SET','SET add NUM','SET . add ( NUM )','insert NUM into SET','push','append','enqueue',
-      '把 NUM 推 入 STK','NUM 推 入 STK','推 入 STK','把 NUM 放 進 SET','NUM 加 入 QUE','NUM 加 入 SET','加 入 SET','壓 入 STK','压 入'],
+      '把 NUM 推 入 STK','NUM 推 入 STK','推 入 STK','把 NUM 放 進 SET','NUM 加 入 QUE','NUM 加 入 SET','加 入 SET','壓 入 STK','压 入',
+      'add NUM to GRAPH','add node NUM to GRAPH','node NUM in GRAPH','GRAPH add NUM','add NUM into GRAPH'],
     pop:['pop STK','pop from STK','pop the top of STK','STK . pop ( )','STK pop','pop QUE','dequeue QUE','dequeue','pop front of QUE','QUE . popleft ( )','pop STR from STK','pop',
       '彈 出 STK','STK 彈 出','弹 出','從 QUE 取 出','出 隊'],
     put:['put NUM -> NUM into MAP','put NUM : NUM in MAP','put VAR -> PTR into MAP','put ID -> PTR into MAP','MAP [ NUM ] = NUM','MAP [ VAR ] = PTR','store NUM -> NUM in MAP','record NUM : NUM in MAP','add NUM : NUM to MAP','add NUM -> NUM to MAP','MAP put NUM NUM','put',
+      'put NUM -> NUM into GRAPH','add edge NUM -> NUM to GRAPH','edge NUM -> NUM in GRAPH','add edge NUM -> NUM','add an edge from NUM to NUM in GRAPH','GRAPH add edge NUM NUM','add edge NUM -> NUM to GRAPH',
       '把 NUM : NUM 放 進 MAP','把 VAR -> PTR 放 進 MAP','MAP 記 下 NUM -> NUM','存 入 MAP'],
-    remove:['remove NUM from SET','remove NUM from MAP','delete NUM from MAP','delete key NUM from MAP','erase NUM from SET','SET remove NUM','remove',
+    remove:['remove NUM from SET','remove NUM from MAP','delete NUM from MAP','delete key NUM from MAP','erase NUM from SET','SET remove NUM','remove NUM from GRAPH','remove node NUM from GRAPH','remove',
       '從 SET 移 除 NUM','SET 刪 掉 NUM','刪 除 MAP NUM'],
     mark:['highlight ARR [ NUM ]','highlight ARR [ PTR ]','mark ARR [ PTR ] as done','mark ARR [ NUM ] done','cross out ARR [ NUM ]','highlight ARR NUM','mark STRG [ PTR ]',
       '標 記 ARR [ NUM ]','ARR [ NUM ] 標 黃','劃 掉 ARR [ NUM ]'],
@@ -99,7 +103,8 @@ var NLBoard=(function(J){
     dict:['dict','map','hashmap','hash map','dictionary','字 典','雜 湊','哈 希 表','映 射','辞 書'],
     set:['set','hashset','a set','集 合'],
     title:['title','problem','題 目','标 题','標 題','题 目'],
-    note:['note','comment','sticky','便 利 貼','筆 記','說 明','备 注','メ モ']
+    note:['note','comment','sticky','便 利 貼','筆 記','說 明','备 注','メ モ'],
+    graph:['graph','digraph','directed graph','undirected graph','graph node','network','adjacency list','圖','图','網路','网络','有 向 圖','無 向 圖','无 向 图']
   };
   var NEG={yes:['not','isn\'t','is not','not in','no','!=','false','不','沒 有','没 有','非','不 在','不 是'],no:['is','in','yes','==','在','是','有']};
   var STEP_LEFT=['decrement PTR','PTR --','move PTR left','move PTR back','PTR moves left','PTR 往 左','PTR 左 移','PTR 後 退','上 一 格'],
@@ -272,6 +277,7 @@ var NLBoard=(function(J){
       case 'var': return num(c.value);
       case 'pointer': return c.idx;
       case 'dict': var o={}; c.rows.forEach(function(r){o[r[0]]=num(r[1]);}); return o;
+      case 'graph': var o2={}; (c.adj||[]).forEach(function(r){o2[r[0]]=(r[1]||[]).map(num);}); return o2;   // node id → neighbours, in insertion order
       case 'title': case 'note': return c.text;
       default: return c.cells.map(num);
     }
@@ -350,6 +356,7 @@ var NLBoard=(function(J){
     if(type==='var') c.value='';
     else if(type==='pointer'){c.target=null;c.idx=0;}
     else if(type==='dict') c.rows=[];
+    else if(type==='graph') c.adj=[];   // adjacency list：[[nodeId, [neighbour ids…]], …]（insertion order；node ids as strings）
     else if(type==='title'||type==='note') c.text='';
     else c.cells=[];
     if(type==='array'||type==='string'){c.hl=[];c.done=[];}
@@ -361,7 +368,7 @@ var NLBoard=(function(J){
    * {key,name,type,field,from,to} 的短清單；describeChanges 把它寫成人話。 */
   function snapComp(c){
     var o={key:c.key,line:c.line,type:c.type,name:c.name||''};
-    ['value','idx','target','cells','rows','text','hl','done','ret','loopVar','color'].forEach(function(f){if(c[f]!==undefined)o[f]=JSON.parse(JSON.stringify(c[f]));});
+    ['value','idx','target','cells','rows','adj','text','hl','done','ret','loopVar','color'].forEach(function(f){if(c[f]!==undefined)o[f]=JSON.parse(JSON.stringify(c[f]));});
     return o;
   }
   function snapState(st){
@@ -382,7 +389,7 @@ var NLBoard=(function(J){
     }
     for(var key2 in ma){ if(!mb[key2]) push({key:key2,name:ma[key2].name,type:ma[key2].type,field:'remove',from:JSON.parse(JSON.stringify(ma[key2])),to:null}); }
     for(var key3 in mb){ if(!ma[key3]) continue; var x=ma[key3], y=mb[key3];
-      ['value','idx','target','cells','rows','text','hl','done','ret'].forEach(function(f){
+      ['value','idx','target','cells','rows','adj','text','hl','done','ret'].forEach(function(f){
         if(JSON.stringify(x[f])!==JSON.stringify(y[f])){
           var ch={key:key3,name:y.name,type:y.type,field:f,from:x[f]===undefined?null:JSON.parse(JSON.stringify(x[f])),to:y[f]===undefined?null:JSON.parse(JSON.stringify(y[f]))};
           if(f==='idx'||f==='target'){ch.arr=arrName(b,y.target); ch.arrFrom=arrName(a,x.target);}
@@ -435,6 +442,14 @@ var NLBoard=(function(J){
         Object.keys(B).forEach(function(k){ if(!(k in A)) parts.push(nm+'['+fmt(k)+'] = '+fmt(B[k])); else if(String(A[k])!==String(B[k])) parts.push(nm+'['+fmt(k)+']: '+fmt(A[k])+' → '+fmt(B[k])); });
         Object.keys(A).forEach(function(k){ if(!(k in B)) parts.push(nm+'['+fmt(k)+'] removed'); });
         return parts.join(', ')||nm+' changed';
+      }
+      if(ch.field==='adj'){
+        var A2={}, B2={};
+        (ch.from||[]).forEach(function(r){A2[r[0]]=r[1]||[];}); (ch.to||[]).forEach(function(r){B2[r[0]]=r[1]||[];});
+        var parts2=[];
+        Object.keys(B2).forEach(function(k){ if(!(k in A2)) parts2.push(nm+' +node '+k); else if(JSON.stringify(A2[k])!==JSON.stringify(B2[k])) parts2.push(nm+'['+k+'] → '+(B2[k]||[]).join(',')); });
+        Object.keys(A2).forEach(function(k){ if(!(k in B2)) parts2.push(nm+' −node '+k); });
+        return parts2.join(', ')||nm+' changed';
       }
       if(ch.field==='hl'||ch.field==='done'){
         var added=(ch.to||[]).filter(function(i){return (ch.from||[]).indexOf(i)<0;});
@@ -502,6 +517,10 @@ var NLBoard=(function(J){
     var c2=addComp(st,blank(type,L.id,L.id,name));
     var eq=at(toks,'='), rest=toks.slice(eq>=0?eq+1:ni+1);
     var lit=rest.filter(function(t){return t.k==='list'||t.k==='str';})[0];
+    if(type==='graph'){
+      c2.undirected=toks.some(function(t){return t.k==='word'&&t.v==='undirected';});
+      return {sum:'+ graph '+name+(c2.undirected?' (undirected)':''),comp:c2};
+    }
     if(type==='array'||type==='stack'||type==='queue'||type==='set'||type==='string'){
       var vals=[];
       if(lit&&lit.k==='list') vals=listVals(lit.v);
@@ -542,6 +561,14 @@ var NLBoard=(function(J){
     throw new Error('cannot assign to '+c.type+' "'+c.name+'"');
   }
   function keyed(st,key){for(var i=0;i<st.comps.length;i++)if(st.comps[i].key===key)return st.comps[i];return null;}
+  /* ---------- graph：adjacency list。node ids 用字串；鄰居列表 insertion order；鄰居 id 輸出時盡量轉數字 ---------- */
+  function nodeId(v){return fmt(v);}
+  function numOrStr(s){return /^-?\d+(\.\d+)?$/.test(s)?+s:s;}
+  function adjRow(c,id){id=nodeId(id); return (c.adj||[]).filter(function(r){return r[0]===id;})[0]||null;}
+  function adjAddNode(c,id){id=nodeId(id); if(!adjRow(c,id)) (c.adj||(c.adj=[])).push([id,[]]); return adjRow(c,id);}
+  function adjAddEdge(c,a,b){a=nodeId(a);b=nodeId(b); var ra=adjAddNode(c,a); adjAddNode(c,b); if(ra[1].indexOf(b)<0) ra[1].push(b); if(c.undirected){var rb=adjRow(c,b); if(rb[1].indexOf(a)<0) rb[1].push(a);} }
+  function adjRemoveNode(c,id){id=nodeId(id); var n=c.adj.length; c.adj=c.adj.filter(function(r){return r[0]!==id;}); if(c.adj.length===n) throw new Error(id+' is not a node of '+c.name); c.adj.forEach(function(r){r[1]=r[1].filter(function(x){return x!==id;});}); }
+  function adjNodes(c){return (c.adj||[]).map(function(r){return numOrStr(r[0]);});}
   H.assign=function(L,toks,st,ans){
     var ops=['=','+=','-=','++','--'], oi=-1;
     toks.forEach(function(t,i){if(oi<0&&t.k==='sym'&&ops.indexOf(t.v)>=0)oi=i;});
@@ -589,12 +616,16 @@ var NLBoard=(function(J){
   };
   function putKV(c,k,v){k=fmt(k);v=fmt(v);var r=c.rows.filter(function(x){return x[0]===k;})[0]; if(r) r[1]=v; else c.rows.push([k,v]);}
   H.push=function(L,toks,st){
-    var box=comps(toks,['stack','queue','set','array','string'])[0]; if(!box) return null;
+    var box=comps(toks,['stack','queue','set','array','string','graph'])[0]; if(!box) return null;
     var rest=toks.filter(function(t){return t!==box;});
     // st.push(x) 形式
     var bi=toks.indexOf(box); if(toks[bi+1]&&toks[bi+1].v==='.'){rest=toks.slice(bi+3);}
     var et=trimParens(exprToks(rest,0)); if(!et.length) throw new Error('push what? e.g. "push 3 onto '+box.c.name+'"');
     var v=evaluate(et,st), vals=Array.isArray(v)&&et.length>1&&at(et,',')>=0?v:[v];
+    if(box.c.type==='graph'){   // add 3 to G：加一個點（id 3）
+      vals.forEach(function(x){adjAddNode(box.c,x);});
+      return {sum:box.c.name+' + node '+vals.map(fmt).join(', ')};
+    }
     vals.forEach(function(x){var s=fmt(x); if(box.c.type==='set'&&box.c.cells.indexOf(s)>=0) return; box.c.cells.push(s); st.events.push({t:'push',box:box.c.name,v:s,line:L.id});});
     return {sum:box.c.name+' ← '+vals.map(fmt).join(', ')};
   };
@@ -609,19 +640,21 @@ var NLBoard=(function(J){
     return {sum:box.c.name+' → '+v};
   };
   H.put=function(L,toks,st){
-    var box=comps(toks,['dict'])[0]; if(!box) return null;
+    var box=comps(toks,['dict','graph'])[0]; if(!box) return null;
     if(toks[toks.indexOf(box)+1]&&toks[toks.indexOf(box)+1].v==='[') return H.assign(L,toks,st,{delta:{score:0}});
     var rest=exprToks(toks.filter(function(t){return t!==box;}),0), si=-1;
     rest.forEach(function(t,i){if(si<0&&t.k==='sym'&&['->','=>',':',','].indexOf(t.v)>=0)si=i;});
     if(si<0) rest.forEach(function(t,i){if(si<0&&t.k==='word'&&t.v==='as')si=i;});
     if(si<0) throw new Error('put what? e.g. "put x -> i into '+box.c.name+'"');
     var k=evaluate(rest.slice(0,si),st), v=evaluate(rest.slice(si+1),st);
+    if(box.c.type==='graph'){ adjAddEdge(box.c,k,v); return {sum:box.c.name+'['+fmt(k)+'] + '+fmt(v)}; }
     putKV(box.c,k,v); st.events.push({t:'put',map:box.c.name,k:fmt(k),v:fmt(v),line:L.id});
     return {sum:box.c.name+'['+fmt(k)+'] = '+fmt(v)};
   };
   H.remove=function(L,toks,st){
-    var box=comps(toks,['set','dict','stack','queue','array'])[0]; if(!box) return null;
+    var box=comps(toks,['set','dict','stack','queue','array','graph'])[0]; if(!box) return null;
     var et=trimParens(exprToks(toks.filter(function(t){return t!==box;}),0)); var v=fmt(evaluate(et,st));
+    if(box.c.type==='graph'){adjRemoveNode(box.c,v); st.events.push({t:'remove',v:v,line:L.id}); return {sum:box.c.name+' − node '+v};}
     if(box.c.type==='dict'){var n=box.c.rows.length; box.c.rows=box.c.rows.filter(function(r){return r[0]!==v;}); if(n===box.c.rows.length) throw new Error(v+' is not a key of '+box.c.name);}
     else {var i=box.c.cells.indexOf(v); if(i<0) throw new Error(v+' is not in '+box.c.name); box.c.cells.splice(i,1);}
     st.events.push({t:'remove',box:box.c.name,v:v,line:L.id});
