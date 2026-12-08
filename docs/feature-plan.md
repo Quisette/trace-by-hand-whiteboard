@@ -25,7 +25,7 @@ This plan targets `claude/elegant-goldberg-wsp7p3`. It is based on the existing 
 
 **Tests:** Fake-server tests for wrong choices, missing keys, NaN through a custom client, scores outside the rubric, outage followed by recovery, endpoint/model switches, and a late old-generation response. Assert rejected responses preserve the previous board. Give each test a fresh interpreter instance rather than relying on globally unused tagged states.
 
-### 2. Show what changed at each trace step — M
+### 2. Show what changed at each trace step — M — **implemented, see "Done" below**
 
 **Learner benefit:** A learner can see why a loop round changed an array, pointer or dictionary instead of inferring the change from the entire board.
 
@@ -35,7 +35,7 @@ This plan targets `claude/elegant-goldberg-wsp7p3`. It is based on the existing 
 
 **Tests:** Exact changes for a push/pop pair, dictionary replacement, pointer move, nested-loop updates and a return. Verify that backward/forward navigation reconstructs the same board and that a failed handler does not leak partial changes.
 
-### 3. Explain the first reference-trace mismatch — M
+### 3. Explain the first reference-trace mismatch — M — **implemented, see "Done" below**
 
 **Learner benefit:** “The answer is wrong” becomes a concrete explanation such as “At the second dictionary insertion, the expected value was index 1.”
 
@@ -45,7 +45,7 @@ This plan targets `claude/elegant-goldberg-wsp7p3`. It is based on the existing 
 
 **Tests:** Correct alternative trace with the same answer; wrong insertion, missing event, extra event, premature return and repeated source lines inside loops. Assert the reported step is the first relevant mismatch.
 
-### 4. Add explicit Jev connection and decision details — M
+### 4. Add explicit Jev connection and decision details — M — **implemented, see "Done" below** (token-usage display still open)
 
 **Learner benefit:** Users can tell which model answered a sentence, reconnect after an error and inspect an uncertain interpretation.
 
@@ -88,18 +88,40 @@ This plan targets `claude/elegant-goldberg-wsp7p3`. It is based on the existing 
 
 Tests: `node tests/jev-remote.js` (9 tests) covers refused answers of eight different shapes, accepted answers, endpoint and model switches, retry after an outage, giving up, the cache bound and concurrent calls.
 
-Still open from this item: a "retry now" control for the user, and showing per-line which provider answered a sentence.
+Still open from this item: a "retry now" control for the user, and showing per-line which provider answered a sentence. *(Both are now done under item 4 below.)*
+
+### Per-step changes are shown (`src/nlboard.js`, `tests/trace-diff.js`)
+
+- `replay()` snapshots the program state before each step and diffs it after (`snapState`/`diffStates`), so every trace entry carries `changes`: compact `{key,name,type,field,from,to}` records (created component, pointer index, variable value, container cells, dict rows, highlights, answer). `describeChanges()` renders them in words ("`seen[2] = 0`", "`st: push 3`", "`i: nums[0] → nums[1]`"). A step whose handler failed records no changes — failed intent attempts are rolled back before the snapshot is compared, so nothing leaks.
+- The trace tab shows the current step's changes as chips under the step controls (`#tpChanges` in `src/canvas_src.html`); a step that changes nothing says so instead of going blank.
+- Trace entries also carry the events they fired (`events`), which item 3 reuses.
+- Tests: `node tests/trace-diff.js` covers create/assign/pointer/dict/push/pop/cell-set/dict-replace/remove, loop-round steps, failed-line cleanliness, and stepping back to reconstruct earlier boards.
+
+### The first reference mismatch is located (`src/trainer.js`, `tests/trace-diff.js`)
+
+- The two reference cases tag their failing comparisons with structured `mismatch` info (pointer event, stack event, dict name). `Trainer.check()` then resolves each failing item to a trace `step`: events are matched to the trace step that fired them (by event signature + occurrence count, so repeated lines in loops resolve correctly); a dict mismatch resolves to the last step that changed its rows (falling back to the return step); answer and check-line failures resolve to the return step / the failing line's first step.
+- `check()` returns `firstMismatch` — the earliest such step (ties go to answer/pointer/stack over check-lines over dict) — and each failing item carries `step` and `kind`.
+- The checker report leads with “first wrong at step N: …” plus a jump button, and points at the step in every failing row; clicking any of them seeks the trace there. Pointer/stack path complaints remain labelled as comparisons against the reference strategy; the answer verdict is separate, so a different strategy with the right answer still passes the answer check.
+- Tests cover: wrong dict value (the put step), skipped pointer cell (the move step), premature return (the return step), an extra stack pop (that pop step), a failing check line in free mode, and correct traces reporting no mismatch.
+
+### Jev connection and per-line provenance (`src/canvas_src.html`, `src/nlboard.js`)
+
+- A **Jev settings** panel (in the Say tab) holds the endpoint, model (with a datalist filled from `GET /v1/models` when the endpoint offers it) and API key, with Connect / Retry now / Local buttons and a status line. A connection error says so honestly (unreachable vs. model-list unreadable); manual model entry keeps working when an endpoint has no model list.
+- Newly entered keys are kept in `sessionStorage` only — never in the board save or JSON export (which serialize the board, not the client). The legacy localStorage key is still read for compatibility but no longer written.
+- **Retry now** calls `NLBoard.retryNow()`, which resets that source's failure counters (`prime(..., {force:true})`) and re-asks; **Local mode** calls `NLBoard.useLocal()` so remote answers stop being trusted without discarding them.
+- Every script line shows a provenance badge — Local / Remote / waiting-for-remote — from `NLBoard.provenance(state[, kind])` (loop headers use the loop question set; loop trace steps now carry their header state). Clicking a badge opens a detail box: the tagged state sentence, who answered, the chosen intent with its confidence, and the top alternative intents (`runLine` now records `alts`).
+- Still open from this item: showing measured token usage (`prime()` currently drops the usage field), and a per-line view of the ctype/negation/delta sub-answers beyond the intent alternatives.
 
 ## Verification and tooling
 
-Existing entry points are `node tests/run.js`, `node tests/jev-api.js`, `node tests/jev-loop.js` and the Playwright flow in `tests/e2e.js`. Official Python SDK checks in `tests/jev-api.js` are optional and print skipped messages when no SDK interpreter is configured; distinguish skipped checks from executed passes in reports.
+Existing entry points are `node tests/run.js`, `node tests/jev-api.js`, `node tests/jev-loop.js`, `node tests/jev-remote.js`, `node tests/trace-diff.js` and the Playwright flow in `tests/e2e.js`. Official Python SDK checks in `tests/jev-api.js` are optional and print skipped messages when no SDK interpreter is configured; distinguish skipped checks from executed passes in reports.
 
 Before broadening features, provide a documented local dependency setup and one command that runs the three Node suites and the browser suite. Replace the new loop suite's shared module-cache assumptions with a fresh module instance or an interpreter factory: names are reduced to tags, so renaming variables alone does not isolate inference state. Separate direct classifier tests from HTTP/prime integration tests so an early fixture-capture failure does not cascade through otherwise independent cases.
 
-## If you only do three things
+## What is next (items 1–4 above are done)
 
-1. **Reliable remote answers:** strengthen validation, cache identity and recovery before more features depend on API output.
-2. **Per-step changes:** make the current loop implementation easier to learn from immediately.
-3. **First mismatch explanations:** help users repair an algorithmic trace using the existing reference cases before expanding the problem catalog.
+1. **Graph traversal in the script** (item 5): adjacency lists the interpreter can read, one BFS reference case, Go generation.
+2. **Multilingual intent benchmark** (item 6): a shared phrase → expected-board table, held-out paraphrases, confusion counts.
+3. **Tooling:** one documented command for all Node suites plus the browser suite, and fresh-interpreter isolation in tests (names are reduced to tags, so renaming variables alone does not isolate inference state).
 
 Keep structural parsing, indentation, arithmetic and execution deterministic. Expand Jev's questions when a learner's phrasing introduces a real interpretation choice, with a benchmark and an understandable fallback.

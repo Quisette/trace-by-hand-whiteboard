@@ -47,15 +47,15 @@ var Trainer=(function(NL){
       return L;
     },
     compare:function(ref,st,inp,out){
-      var mv=moves(st,inp.arr).map(function(e){return e.idx;});
+      var mvs=moves(st,inp.arr), mv=mvs.map(function(e){return e.idx;});
       if(mv.length){
         var bad=-1; for(var k=0;k<mv.length;k++) if(mv[k]!==ref.visits[k]){bad=k;break;}
-        out.push(bad<0?{ok:true,msg:'pointer path '+fmt(mv)+' matches the one-pass scan'}:{ok:false,msg:'pointer path '+fmt(mv)+' differs from the scan '+fmt(ref.visits)+' at step '+bad});
+        out.push(bad<0?{ok:true,msg:'pointer path '+fmt(mv)+' matches the one-pass scan'}:{ok:false,msg:'pointer path '+fmt(mv)+' differs from the scan '+fmt(ref.visits)+' at step '+bad,mismatch:{kind:'pointer',at:bad,ev:mvs[bad]||mvs[mvs.length-1]||null}});
       }
       var d=st.comps.filter(function(c){return c.type==='dict';})[0];
       if(d){var mine={};d.rows.forEach(function(r){mine[r[0]]=r[1];});
         var ok=fmt(mine)===fmt(ref.seen);
-        out.push({ok:ok,msg:ok?'dict '+d.name+' = '+fmt(mine)+' matches':'dict '+d.name+' is '+fmt(mine)+', the reference has '+fmt(ref.seen)+' when it answers'});}
+        out.push({ok:ok,msg:ok?'dict '+d.name+' = '+fmt(mine)+' matches':'dict '+d.name+' is '+fmt(mine)+', the reference has '+fmt(ref.seen)+' when it answers',mismatch:ok?null:{kind:'dict',dictName:d.name}});}
     },
     sameAnswer:function(a,b){return Array.isArray(a)&&Array.isArray(b)&&fmt(sorted(a))===fmt(sorted(b));},
     go:{
@@ -107,10 +107,11 @@ var Trainer=(function(NL){
     },
     compare:function(ref,st,inp,out){
       var stk=st.comps.filter(function(c){return c.type==='stack';})[0]; if(!stk) return;
-      var mine=st.events.filter(function(e){return (e.t==='push'||e.t==='pop')&&e.box===stk.name;}).map(function(e){return e.t+' '+e.v;});
+      var myEvs=st.events.filter(function(e){return (e.t==='push'||e.t==='pop')&&e.box===stk.name;});
+      var mine=myEvs.map(function(e){return e.t+' '+e.v;});
       var want=ref.ops.map(function(o){return o.t+' '+o.v;}), bad=-1;
       for(var k=0;k<Math.max(mine.length,want.length);k++) if(mine[k]!==want[k]){bad=k;break;}
-      out.push(bad<0?{ok:true,msg:'stack operations match ('+mine.length+')'}:{ok:false,msg:'stack op #'+(bad+1)+': you did "'+(mine[bad]||'nothing')+'", the reference does "'+(want[bad]||'nothing')+'"'});
+      out.push(bad<0?{ok:true,msg:'stack operations match ('+mine.length+')'}:{ok:false,msg:'stack op #'+(bad+1)+': you did "'+(mine[bad]||'nothing')+'", the reference does "'+(want[bad]||'nothing')+'"',mismatch:{kind:'stack',at:bad,ev:myEvs[bad]||myEvs[myEvs.length-1]||null}});
     },
     sameAnswer:function(a,b){return a===b;},
     go:{
@@ -133,6 +134,51 @@ var Trainer=(function(NL){
     return null;
   }
 
+  /* ---------- 第一個不對的地方在哪一步 ----------
+   * 事件（move / push / pop）帶著行號；trace 每一步也記了自己觸發的事件（signature 對得上），
+   * 所以能把「第 k 個事件不對」定位到「第幾步」。dict 找不到事件時退而求其次用最後一次改它的那一步。 */
+  function evSig(e){return [e.t,e.ptr||'',e.arr||'',e.idx==null?'':e.idx,e.box||'',e.v==null?'':e.v,e.line||''].join('\u0000');}
+  function stepForEvent(run,ev){
+    if(!ev||!run.trace||!run.trace.length) return null;
+    var sig=evSig(ev), evs=run.state.events||[], occ=0, seen=0, k, j;
+    if(evs.indexOf(ev)>=0){ for(var i=0;i<evs.length;i++){ if(evs[i]===ev) break; if(evSig(evs[i])===sig) occ++; } }
+    for(k=0;k<run.trace.length;k++){ var tee=run.trace[k].events||[];
+      for(j=0;j<tee.length;j++) if(evSig(tee[j])===sig){ if(seen===occ) return k; seen++; } }
+    return null;
+  }
+  function returnStep(run){
+    if(!run.trace||!run.trace.length) return null;
+    for(var k=run.trace.length-1;k>=0;k--) if(run.trace[k].intent==='ret'&&run.trace[k].status!=='err') return k;
+    return run.trace.length-1;
+  }
+  function lastChangeStep(run,name,field){
+    if(!run.trace) return null;
+    for(var k=run.trace.length-1;k>=0;k--){ var ch=run.trace[k].changes||[];
+      for(var j=0;j<ch.length;j++) if(ch[j].name===name&&(!field||ch[j].field===field)) return k; }
+    return null;
+  }
+  function stepForLineId(run,id){
+    if(!run.trace||id==null) return null;
+    for(var k=0;k<run.trace.length;k++) if(run.trace[k].id===id) return k;
+    return null;
+  }
+  function enrich(run,out){
+    out.forEach(function(x){
+      if(x.ok) return;
+      var m=x.mismatch||{}, step=null;
+      if(m.kind==='pointer'||m.kind==='stack'){ step=stepForEvent(run,m.ev); if(step==null) step=returnStep(run); }
+      else if(m.kind==='dict'){ step=lastChangeStep(run,m.dictName,'rows'); if(step==null) step=returnStep(run); }
+      else if(m.kind==='answer'){ step=returnStep(run); }
+      else if(x.lines&&x.lines.length){ step=stepForLineId(run,x.lines[0]); if(step==null&&m.lineId!=null) step=stepForLineId(run,m.lineId); }
+      x.step=step; x.kind=m.kind||(x.lines&&x.lines.length?'check':null);
+    });
+    var first=null, PRIO={answer:0,pointer:1,stack:1,check:2,dict:3};
+    out.forEach(function(x){ if(!x.ok&&x.step!=null){
+      if(!first||x.step<first.step||(x.step===first.step&&(PRIO[x.kind]==null?9:PRIO[x.kind])<(PRIO[first.kind]==null?9:PRIO[first.kind])))
+        first={step:x.step,kind:x.kind,msg:x.msg,item:x}; } });
+    return first;
+  }
+
   /* 對答案：輸入取自板子，參考解答跑一次，和你的追蹤比 */
   function check(caseId,run){
     var st=run.state, out=[]; caseId=caseId||guess(st); var C=CASES[caseId];
@@ -141,16 +187,16 @@ var Trainer=(function(NL){
     var nChecks=run.results.filter(function(r){return r.status==='pass'||r.status==='fail';}).length;
     if(nChecks) out.push(fails.length?{ok:false,msg:fails.length+' of '+nChecks+' check line(s) disagree with the board',lines:fails.map(function(r){return r.id;})}:{ok:true,msg:'all '+nChecks+' check line(s) hold on the board'});
     if(!C){
-      out.push(st.answer===undefined?{ok:false,msg:'no "return …" line yet'}:{ok:true,msg:'your answer: '+fmt(st.answer)});
-      return {items:out,ok:out.every(function(x){return x.ok;})};
+      out.push(st.answer===undefined?{ok:false,msg:'no "return …" line yet',mismatch:{kind:'answer'}}:{ok:true,msg:'your answer: '+fmt(st.answer)});
+      return {items:out,ok:out.every(function(x){return x.ok;}),firstMismatch:enrich(run,out)};
     }
     var inp=C.inputs(st);
-    if(inp.err){out.push({ok:false,msg:inp.err});return {items:out,ok:false};}
+    if(inp.err){out.push({ok:false,msg:inp.err});return {items:out,ok:false,firstMismatch:enrich(run,out)};}
     var ref=C.solve(inp);
     C.compare(ref,st,inp,out);
-    if(st.answer===undefined) out.push({ok:false,msg:'no "return …" line yet; the reference answer is hidden until you return one'});
-    else out.push(C.sameAnswer(st.answer,ref.answer)?{ok:true,msg:'answer '+fmt(st.answer)+' is correct'}:{ok:false,msg:'answer '+fmt(st.answer)+' is wrong; expected '+fmt(ref.answer)});
-    return {items:out,ok:out.every(function(x){return x.ok;}),inputs:inp,ref:ref,caseId:caseId};
+    if(st.answer===undefined) out.push({ok:false,msg:'no "return …" line yet; the reference answer is hidden until you return one',mismatch:{kind:'answer'}});
+    else out.push(C.sameAnswer(st.answer,ref.answer)?{ok:true,msg:'answer '+fmt(st.answer)+' is correct'}:{ok:false,msg:'answer '+fmt(st.answer)+' is wrong; expected '+fmt(ref.answer),mismatch:{kind:'answer'}});
+    return {items:out,ok:out.every(function(x){return x.ok;}),inputs:inp,ref:ref,caseId:caseId,firstMismatch:enrich(run,out)};
   }
 
   /* ---------- Go ---------- */
@@ -300,6 +346,6 @@ var Trainer=(function(NL){
     var test=['package solution','','import (',G.imports.map(function(i){return '\t"'+i+'"';}).join('\n'),')','','func Test'+G.fn[0].toUpperCase()+G.fn.slice(1)+'(t *testing.T) {','\tcases := []struct {',alignFields(G.fields).map(function(f){return '\t\t'+f;}).join('\n'),'\t}{'].concat(cases,['\t}','\tfor _, c := range cases {','\t\t'+G.call],G.check.map(function(x){return '\t\t'+x;}),['\t}','}','']).join('\n');
     return {'solution.go':sol,'solution_test.go':test};
   }
-  return {CASES:CASES,byPid:byPid,guess:guess,check:check,goCode:goCode,demo:function(caseId,inp,loop){var C=CASES[caseId];return loop&&C.loopDemo?C.loopDemo(inp):C.demo(inp);}};
+  return {CASES:CASES,byPid:byPid,guess:guess,check:check,goCode:goCode,stepForEvent:stepForEvent,returnStep:returnStep,lastChangeStep:lastChangeStep,stepForLineId:stepForLineId,demo:function(caseId,inp,loop){var C=CASES[caseId];return loop&&C.loopDemo?C.loopDemo(inp):C.demo(inp);}};
 })(typeof NLBoard!=='undefined'?NLBoard:require('./nlboard.js'));
 if(typeof module!=='undefined'&&module.exports) module.exports=Trainer;

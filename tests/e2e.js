@@ -46,6 +46,8 @@ const shots = process.argv[2];
   B = await board(); assert.equal(B.items.filter(i => i.src).length, 0, 'empty board before line 1');
   for (let k = 0; k < 9; k++) await page.click('#tpNext');   // after "put x -> i into seen"
   B = await board(); assert.deepEqual(item('seen').rows, [['2', '0']]); assert.equal(item('x').value, '2');
+  assert.ok(/seen\[2\] = 0/.test(await page.textContent('#tpChanges')), 'the step shows what changed (per-step diff)');
+  assert.ok(/Local/.test(await page.locator('.tpsrc').first().textContent()), 'a provenance badge says the local engine answered');
   if (shots) await page.screenshot({ path: path.join(shots, '2-run.png') });
   await page.click('#tpCheck');
   const report = await page.textContent('#tpReport');
@@ -152,8 +154,39 @@ const shots = process.argv[2];
   assert.ok(srv.requestLog.some(l => l.method === 'POST' && l.path === '/v1/systemone' && l.status === 200), 'the page called POST /v1/systemone');
   assert.ok(/127\.0\.0\.1/.test(await p3.textContent('#tpModel')), await p3.textContent('#tpModel'));
   assert.ok((await p3.$$eval('#tpLines .tpst', els => els.map(e => e.className)))[0].includes('ok'));
+  await p3.waitForFunction(() => [...document.querySelectorAll('.tpsrc')].some(b => b.textContent === 'Remote'), null, { timeout: 8000 });   // badge flips to the remote provider
   await new Promise(r => srv.close(r));
   if (shots) await p3.screenshot({ path: path.join(shots, '10-jev-api.png') });
+
+  // ---- per-step changes + first-mismatch jump + Jev settings panel ----
+  const p4 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  p4.on('pageerror', e => errors.push(e.message)); p4.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await p4.goto('file://' + path.join(__dirname, '..', 'public', 'index.html') + '?lang=en');
+  await p4.evaluate(() => { document.getElementById('help').hidden = true; });
+  await p4.click('#trainBtn');
+  const type4 = async (t) => { const inputs = p4.locator('#tpLines .tpi'); const n = await inputs.count(); const last = inputs.nth(n - 1);
+    if ((await last.inputValue()) !== '') { await last.press('End'); await last.press('Enter'); }
+    await p4.locator('#tpLines .tpi').last().type(t); };
+  for (const t of ['title: 1. Two Sum', 'array nums = [2, 7, 11, 15]', 'variable target = 9', 'dict seen', 'pointer i at nums[0]', 'x = nums[i]', 'need = target - x', 'put x -> 5 into seen', 'move i to 1', 'x = nums[i]', 'need = target - x', 'return [seen[need], i]']) await type4(t);
+  await p4.locator('#tpLines .tpi').last().blur();
+  await p4.click('.tptab[data-tp="run"]');
+  await p4.locator('.tpn[data-n="7"]').click();                                     // the put step
+  assert.ok(/seen\[2\] = 5/.test(await p4.textContent('#tpChanges')), 'changes chip for the put step');
+  await p4.locator('.tpsrc').first().click();                                       // provenance detail
+  assert.ok(/Jev:/.test(await p4.textContent('#tpDetailRun')), 'line detail shows the tagged state');
+  await p4.click('#tpCheck');
+  const rep4 = await p4.textContent('#tpReport');
+  assert.ok(/First wrong at step 8/.test(rep4), rep4);
+  assert.equal(await p4.locator('.tpjump').getAttribute('data-step'), '7');
+  await p4.locator('.tpjump').click();
+  assert.equal((await p4.textContent('#tpStep')).trim(), '8 / 12');
+  await p4.click('.tptab[data-tp="say"]'); await p4.click('#tpJevBtn');
+  assert.ok(await p4.locator('#tpJevPanel').isVisible());
+  assert.ok(/api\.typesafe\.ai/.test(await p4.inputValue('#tpJevUrl')));
+  assert.ok(/Local mode/.test(await p4.textContent('#tpJevStatus')), await p4.textContent('#tpJevStatus'));
+  await p4.click('#tpJevLocal');                                                    // back to local answering, panel stays usable
+  assert.ok(/Local mode/.test(await p4.textContent('#tpJevStatus')));
+  await p4.close();
 
   assert.deepEqual(errors, []);
   console.log('e2e ok');

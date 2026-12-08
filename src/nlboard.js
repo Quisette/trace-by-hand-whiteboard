@@ -188,6 +188,7 @@ var NLBoard=(function(J){
     var src=opts.source||sourceOf(client);
     function run(){
       REMOTE_SRC=src;   // 指向哪個遠端就只信哪個遠端；它還沒答到的先用本機的
+      if(opts.force) for(var fk in SEEN) SEEN[fk].tries[src]=0;   // retryNow：被放棄的再問一次
       var pending=[], key;
       for(key in SEEN){ // 要問的：本機答過，但這個遠端還沒答（或者上次答壞了）
         var rec=SEEN[key];
@@ -209,6 +210,19 @@ var NLBoard=(function(J){
     }
     PRIME_TAIL=(PRIME_TAIL||Promise.resolve()).then(run,run);  // 幾次 prime() 不會互相踩
     return PRIME_TAIL;
+  }
+  function useLocal(){REMOTE_SRC=null;} // 切回本機模式：遠端的答案先不採用（資料還留著，prime 同一個來源會再用）
+  function retryNow(client,opts){ // 使用者按「再試一次」：清掉這個來源的失敗次數，重新問
+    opts=Object.assign({},opts||{},{force:true});
+    return prime(client,opts);
+  }
+  function provenance(state,kind){ // 某一句狀態句是誰答的：{origin:'local'|'remote'|'unknown',src,pending}
+    if(!state) return {origin:'unknown',src:null,pending:false};
+    var rec=SEEN[skey(kind||'line',state)];
+    if(!rec) return {origin:'unknown',src:null,pending:false};
+    if(rec.remote&&rec.remoteSrc===REMOTE_SRC) return {origin:'remote',src:rec.remoteSrc,pending:false};
+    var pending=!!(REMOTE_SRC&&rec.local&&!(rec.remote&&rec.remoteSrc===REMOTE_SRC)&&(rec.tries[REMOTE_SRC]||0)<MAX_TRIES);
+    return {origin:rec.local?'local':'unknown',src:REMOTE_SRC,pending:pending};
   }
   function stats(){ // 給介面看：本機答的、遠端答的、還沒答到的
     var s={states:0,remote:0,local:0,pending:0,source:REMOTE_SRC,max:SEEN_MAX};
@@ -340,6 +354,101 @@ var NLBoard=(function(J){
     else c.cells=[];
     if(type==='array'||type==='string'){c.hl=[];c.done=[];}
     return c;
+  }
+
+  /* ---------- 每一步改了什麼：前後快照的差 ----------
+   * snapState 取程式狀態（元件欄位＋答案，不含座標和事件）；diffStates 產出
+   * {key,name,type,field,from,to} 的短清單；describeChanges 把它寫成人話。 */
+  function snapComp(c){
+    var o={key:c.key,line:c.line,type:c.type,name:c.name||''};
+    ['value','idx','target','cells','rows','text','hl','done','ret','loopVar','color'].forEach(function(f){if(c[f]!==undefined)o[f]=JSON.parse(JSON.stringify(c[f]));});
+    return o;
+  }
+  function snapState(st){
+    return {comps:st.comps.map(snapComp),
+      answer:st.answer===undefined?null:JSON.parse(JSON.stringify(st.answer)),hasAnswer:st.answer!==undefined};
+  }
+  function diffStates(a,b){
+    var out=[], ma={}, mb={}, i, c;
+    (a.comps||[]).forEach(function(x){ma[x.key]=x;}); (b.comps||[]).forEach(function(x){mb[x.key]=x;});
+    function arrName(snap,key){var t=(snap.comps||[]).filter(function(x){return x.key===key;})[0]; return t?t.name:null;}
+    function push(o){out.push(o);}
+    for(var key in mb){c=mb[key];
+      if(!ma[key]){
+        var to=JSON.parse(JSON.stringify(c));
+        if(c.type==='pointer') to.arrName=arrName(b,c.target);
+        push({key:key,name:c.name,type:c.type,field:'create',from:null,to:to});
+      }
+    }
+    for(var key2 in ma){ if(!mb[key2]) push({key:key2,name:ma[key2].name,type:ma[key2].type,field:'remove',from:JSON.parse(JSON.stringify(ma[key2])),to:null}); }
+    for(var key3 in mb){ if(!ma[key3]) continue; var x=ma[key3], y=mb[key3];
+      ['value','idx','target','cells','rows','text','hl','done','ret'].forEach(function(f){
+        if(JSON.stringify(x[f])!==JSON.stringify(y[f])){
+          var ch={key:key3,name:y.name,type:y.type,field:f,from:x[f]===undefined?null:JSON.parse(JSON.stringify(x[f])),to:y[f]===undefined?null:JSON.parse(JSON.stringify(y[f]))};
+          if(f==='idx'||f==='target'){ch.arr=arrName(b,y.target); ch.arrFrom=arrName(a,x.target);}
+          push(ch);
+        }
+      });
+    }
+    if(a.hasAnswer!==b.hasAnswer||JSON.stringify(a.answer)!==JSON.stringify(b.answer))
+      push({key:'answer',name:'answer',type:'answer',field:'answer',from:a.hasAnswer?a.answer:null,to:b.hasAnswer?b.answer:null});
+    return out;
+  }
+  function describeChanges(changes){
+    if(!changes||!changes.length) return [];
+    function rowsObj(rows){var o={}; (rows||[]).forEach(function(r){o[r[0]]=r[1];}); return o;}
+    function cellDiff(ch){
+      var a=ch.from||[], b=ch.to||[], nm=ch.name;
+      if(b.length===a.length+1&&b.slice(0,a.length).join('\u0000')===a.join('\u0000')){
+        var verb=ch.type==='stack'?'push':ch.type==='queue'?'enqueue':ch.type==='set'?'add':'append';
+        return nm+': '+verb+' '+fmt(b[b.length-1]);
+      }
+      if(a.length===b.length+1&&a.slice(1).join('\u0000')===b.join('\u0000'))
+        return nm+': '+(ch.type==='queue'?'dequeue ':'pop ')+fmt(a[0]);
+      if(a.length===b.length+1&&a.slice(0,b.length).join('\u0000')===b.join('\u0000'))
+        return nm+': '+(ch.type==='queue'?'pop ':'pop ')+fmt(a[a.length-1]);
+      if(a.length===b.length){
+        var ds=[]; for(var i=0;i<a.length;i++) if(a[i]!==b[i]) ds.push(nm+'['+i+']: '+fmt(a[i])+' → '+fmt(b[i]));
+        if(ds.length&&ds.length<=3) return ds.join(', ');
+      }
+      var gone=a.filter(function(v){return b.indexOf(v)<0;});
+      if(ch.type==='set'&&gone.length===1&&b.length===a.length-1) return nm+': remove '+fmt(gone[0]);
+      return nm+': '+fmt(a)+' → '+fmt(b);
+    }
+    return changes.map(function(ch){
+      var nm=ch.name||ch.type;
+      if(ch.field==='create'){
+        var c=ch.to;
+        if(c.type==='dict') return nm+' = '+fmt(rowsObj(c.rows));
+        if(c.type==='pointer') return nm+' → '+(c.arrName||'')+'['+c.idx+']';
+        if(c.type==='var') return nm+' = '+(c.value!==''&&c.value!=null?c.value:'∅');
+        if(c.type==='title'||c.type==='note') return (c.text||'').slice(0,40);
+        return nm+' = '+fmt(c.cells||[]);
+      }
+      if(ch.field==='remove') return '− '+nm;
+      if(ch.field==='value') return nm+': '+(ch.from===''||ch.from==null?'∅':ch.from)+' → '+(ch.to===''||ch.to==null?'∅':ch.to);
+      if(ch.field==='idx') return nm+': '+(ch.arrFrom||ch.arr||'')+'['+ch.from+'] → '+(ch.arr||ch.arrFrom||'')+'['+ch.to+']';
+      if(ch.field==='target') return nm+' → '+(ch.arr||'');
+      if(ch.field==='cells') return cellDiff(ch);
+      if(ch.field==='rows'){
+        var A=rowsObj(ch.from), B=rowsObj(ch.to), parts=[];
+        Object.keys(B).forEach(function(k){ if(!(k in A)) parts.push(nm+'['+fmt(k)+'] = '+fmt(B[k])); else if(String(A[k])!==String(B[k])) parts.push(nm+'['+fmt(k)+']: '+fmt(A[k])+' → '+fmt(B[k])); });
+        Object.keys(A).forEach(function(k){ if(!(k in B)) parts.push(nm+'['+fmt(k)+'] removed'); });
+        return parts.join(', ')||nm+' changed';
+      }
+      if(ch.field==='hl'||ch.field==='done'){
+        var added=(ch.to||[]).filter(function(i){return (ch.from||[]).indexOf(i)<0;});
+        var gone=(ch.from||[]).filter(function(i){return (ch.to||[]).indexOf(i)<0;});
+        var p=[];
+        if(added.length) p.push(nm+': mark '+added.map(function(i){return '['+i+']';}).join(' '));
+        if(gone.length) p.push(nm+': unmark '+gone.map(function(i){return '['+i+']';}).join(' '));
+        return p.join(', ')||nm+' changed';
+      }
+      if(ch.field==='text') return nm+': '+String(ch.to||'').slice(0,40);
+      if(ch.field==='answer') return 'answer: '+(ch.from==null?'':fmt(ch.from)+' → ')+fmt(ch.to);
+      if(ch.field==='ret') return '';
+      return nm+' changed';
+    }).filter(Boolean);
   }
 
   /* ---------- 找出句子裡的各個部分 ---------- */
@@ -579,7 +688,8 @@ var NLBoard=(function(J){
       try{
         var r=H[intent](L,toks,st,ans);
         if(r){
-          var res={status:r.check===false?'fail':r.check===true?'pass':'ok',intent:intent,p:probs[intent],confidence:ans.intent.confidence,sum:r.sum,msg:r.msg||'',state:state,alt:n};
+          var res={status:r.check===false?'fail':r.check===true?'pass':'ok',intent:intent,p:probs[intent],confidence:ans.intent.confidence,sum:r.sum,msg:r.msg||'',state:state,alt:n,
+            alts:Object.keys(probs).sort(function(a,b){return probs[b]-probs[a];}).slice(0,3).map(function(k){return [k,probs[k]];}),ctype:ans.ctype?ans.ctype.choice:null};
           if(r.check===true) res.msg='';
           return res;
         }
@@ -719,7 +829,7 @@ var NLBoard=(function(J){
     function arrOf(r){return r.length===1&&r[0].k==='comp'&&(r[0].c.type==='array'||r[0].c.type==='string')?r[0].c:null;}
     function ex(r){return evaluate(exprToks(r,0,null,true),st);}
     function whole(v,what){if(typeof v!=='number'||v!==Math.floor(v)) throw new Error(what+' must be a whole number, got '+fmt(v)); return v;}
-    function plan(n,apply,label){return {n:n,apply:apply,label:label,p:pj,conf:cf};}
+    function plan(n,apply,label){return {n:n,apply:apply,label:label,p:pj,conf:cf,state:state};}
     function overPlan(arr){
       if(names.length!==1) throw new Error('one name please: for i over '+arr.name);
       var set=loopVar(st,names[0],key,L,arr,src);
@@ -784,8 +894,14 @@ var NLBoard=(function(J){
   function replay(lines,step){
     var st=newState(), prog=parseProgram(lines), trace=[], agg={}, halted=false, STOP={};
     var at=step!=null&&step<0?newState():null;
+    var stepBefore=null, stepEventsAt=0;
+    function beginStep(){stepBefore=snapState(st); stepEventsAt=st.events.length;}
     function note(nd,res){
-      res.n=nd.i; res.id=nd.L.id; trace.push(res);
+      res.n=nd.i; res.id=nd.L.id;
+      if(stepBefore){res.changes=diffStates(stepBefore,snapState(st)); res.events=st.events.slice(stepEventsAt);}
+      else {res.changes=[]; res.events=[];}
+      stepBefore=null;
+      trace.push(res);
       var cur=agg[nd.i], rk=RANK[res.status]||0;
       if(!cur){cur=agg[nd.i]={}; for(var k in res)cur[k]=res[k]; cur.runs=1;}
       else {var r0=cur.runs+1; if(rk>=(RANK[cur.status]||0)) for(var k2 in res)cur[k2]=res[k2]; cur.runs=r0;}
@@ -795,6 +911,7 @@ var NLBoard=(function(J){
     function okStep(nd,intent,sum,extra){var r={status:'ok',intent:intent,sum:sum,msg:'',p:1,confidence:1,state:''}; if(extra)for(var k in extra)r[k]=extra[k]; note(nd,r);}
     function errStep(nd,msg,intent){note(nd,{status:'err',intent:intent||'flow',sum:'',msg:msg,p:1,confidence:1,state:''});}
     function stmt(nd){
+      beginStep();
       var res=runLine({id:nd.L.id,text:nd.text},st); note(nd,res);
       if(res.intent==='ret'&&res.status!=='err'){halted=true;return 'return';}
       return null;
@@ -803,8 +920,9 @@ var NLBoard=(function(J){
       var plan; try{plan=planFor(nd,st);}catch(e){errStep(nd,e.message,'loop');return null;}
       if(!plan.n){okStep(nd,'loop','nothing to loop over (0 rounds)',{of:0});return null;}
       for(var k=0;k<plan.n;k++){
+        beginStep();
         try{plan.apply(k);}catch(e){errStep(nd,e.message,'loop');return null;}
-        okStep(nd,'loop',plan.label(k)+'   ('+(k+1)+'/'+plan.n+')',{iter:k+1,of:plan.n,p:plan.p,confidence:plan.conf});
+        okStep(nd,'loop',plan.label(k)+'   ('+(k+1)+'/'+plan.n+')',{iter:k+1,of:plan.n,p:plan.p,confidence:plan.conf,state:plan.state});
         var sig=runBlock(nd.body,true);
         if(sig==='return') return 'return';
         if(sig==='break') break;
@@ -815,6 +933,7 @@ var NLBoard=(function(J){
       var n; try{n=evaluate(exprToks(tag(lex(half(nd.head).replace(/\s*(?:times|time|次)\s*$/i,'')),st),0,null,true),st);}catch(e){errStep(nd,e.message,'loop');return null;}
       if(typeof n!=='number'||n!==Math.floor(n)||n<0||n>LIMIT_LOOP){errStep(nd,'repeat needs a whole number from 0 to '+LIMIT_LOOP+', got '+fmt(n),'loop');return null;}
       for(var k=0;k<n;k++){
+        beginStep();
         okStep(nd,'loop','round '+(k+1)+' of '+n,{iter:k+1,of:n});
         var sig=runBlock(nd.body,true);
         if(sig==='return') return 'return';
@@ -826,6 +945,7 @@ var NLBoard=(function(J){
     function runWhile(nd){
       for(var k=0;;k++){
         if(k>=LIMIT_LOOP){errStep(nd,'ran more than '+LIMIT_LOOP+' rounds: does something in the loop change the condition?','loop');return null;}
+        beginStep();
         var r; try{r=condText(nd.head,{id:nd.L.id,text:nd.head},st);}catch(e){errStep(nd,e.message,'loop');return null;}
         okStep(nd,'loop',r.sum+(r.val?'   →  yes':'   →  no'),{iter:k+1});
         if(!r.val) return null;
@@ -845,7 +965,8 @@ var NLBoard=(function(J){
             if(nd.kind==='if') chain=null;
             if(nd.kind!=='if'&&chain==null){errStep(nd,nd.kind+' has no matching if above it','branch');break;}
             if(nd.kind!=='if'&&chain==='done') break;               // 前面已經有分支跑過：這一行沒跑到
-            if(nd.kind==='else'){okStep(nd,'else','otherwise');chain=null;sig=runBlock(nd.body,inLoop);break;}
+            if(nd.kind==='else'){beginStep();okStep(nd,'else','otherwise');chain=null;sig=runBlock(nd.body,inLoop);break;}
+            beginStep();
             var r; try{r=condText(nd.head,{id:nd.L.id,text:nd.head},st);}catch(e){errStep(nd,e.message,'branch');chain='done';break;}
             okStep(nd,'branch',r.sum+(r.val?'   →  yes':'   →  no'));
             chain=r.val?'done':'open'; if(r.val) sig=runBlock(nd.body,inLoop);
@@ -856,6 +977,7 @@ var NLBoard=(function(J){
           case 'break': case 'continue':
             chain=null;
             if(!inLoop){errStep(nd,nd.kind+' only works inside a loop');break;}
+            beginStep();
             okStep(nd,nd.kind,nd.kind); sig=nd.kind; break;
           default: chain=null; sig=stmt(nd);
         }
@@ -875,6 +997,6 @@ var NLBoard=(function(J){
     });
     return {results:results,state:st,board:step!=null&&at?at:st,trace:trace};
   }
-  return {replay:replay,prime:prime,stats:stats,runLine:runLine,normFor:normFor,flowOf:flowOf,parseProgram:parseProgram,hasFlow:hasFlow,lex:lex,tag:tag,stateText:stateText,evaluate:evaluate,fmt:fmt,num:num,same:same,newState:newState,decide:decide,TAG:TAG};
+  return {replay:replay,prime:prime,retryNow:retryNow,useLocal:useLocal,provenance:provenance,stats:stats,runLine:runLine,normFor:normFor,flowOf:flowOf,parseProgram:parseProgram,hasFlow:hasFlow,lex:lex,tag:tag,stateText:stateText,evaluate:evaluate,fmt:fmt,num:num,same:same,newState:newState,decide:decide,TAG:TAG,snapState:snapState,diffStates:diffStates,describeChanges:describeChanges};
 })(typeof Jev!=='undefined'?Jev:require('./jev.js'));
 if(typeof module!=='undefined'&&module.exports) module.exports=NLBoard;

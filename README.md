@@ -23,9 +23,12 @@ Open **✎ Practice script** in the left panel. It turns a LeetCode problem into
    `array nums = [2,7,11,15]`, `variable target = 9`, `dict seen`, `pointer i at nums[0]`,
    `x = nums[i]`, `put x -> i into seen`, `move i to 1`, `push c onto st`, `pop st`, `return [seen[need], i]`.
    Chinese works too (`陣列 a = [1,2,3]`, `把 3 推入 st`, `2 在 seen 裡`, `回傳 true`).
-2. **Trace it** — step through the script line by line; the board shows the state after the selected line.
+2. **Trace it** — step through the script line by line; the board shows the state after the selected line, and
+   chips under the step controls spell out what that step changed (`seen[2] = 0`, `st: push 3`, `i: nums[0] → nums[1]`).
    Check lines (`7 is not in seen`, `st is empty`, `x == 2`) are verified against the board, and **Check** replays a
-   reference solution on the inputs that are on the board (pointer path, dict / stack contents, answer).
+   reference solution on the inputs that are on the board (pointer path, dict / stack contents, answer). When
+   something is off, the report leads with the **first wrong step** ("dict seen is {2:5}, the reference has {2:0}")
+   and every failing row jumps the trace to its step.
    Built-in cases: 1. Two Sum and 20. Valid Parentheses (picked from the board's problem or the `title:` line);
    other problems run in free mode (check lines and the returned value only).
 3. **Write it in Go** — a skeleton (or the reference solution) with the board's data structures declared, plus a
@@ -61,8 +64,13 @@ open public/index.html?jev=http://127.0.0.1:8787           # the whiteboard asks
 TYPESAFE_BASE_URL=http://127.0.0.1:8787 TYPESAFE_API_KEY=x python your_script.py   # the official Python SDK
 ```
 
-`?jev=` accepts any compatible base URL, including the hosted `https://api.typesafe.ai` (set a key with
-`localStorage['drycanvas-jev-key']`; the browser needs the service's CORS policy to allow the call).
+`?jev=` accepts any compatible base URL, including the hosted `https://api.typesafe.ai` (the browser needs the
+service's CORS policy to allow the call). The **Jev 設定** panel in the Say tab does the same job without editing the
+URL: endpoint, model (filled from the endpoint's `GET /v1/models` when offered) and API key, with connect status,
+a **Retry now** button for failed questions and a switch back to fully local answering. Keys entered there live in
+session storage only — never in the board save or exports. Each line also carries a small badge showing whether the
+local or a remote Jev answered it (click it for the tagged sentence and the alternatives). Remote answers are
+validated against the questions they answer, cached per endpoint+model, and retried before being given up on.
 `src/nlboard.js` turns the answers into board operations; `src/trainer.js` holds the cases, the checker and the Go generator.
 
 ## Project structure
@@ -79,6 +87,7 @@ tests/run.js          # node tests (interpreter, checker, generated Go via go te
 tests/jev-api.js      # Jev API tests: wire format, validation, server + client, NLBoard.prime, official models / SDK (SDK_PYTHON)
 tests/jev-loop.js     # Jev's loop questions: the header choice question, loop kinds, prime() over a real API
 tests/jev-remote.js   # remote answers: validation, cache keyed by endpoint/model, retries, bounds
+tests/trace-diff.js   # per-step changes, first-mismatch steps, Jev provenance and retryNow
 tests/e2e.js          # browser test of the practice script (Playwright)
 training/go/          # Go generated from the built-in example traces
 i18n/                 # UI translations; keys are the Traditional Chinese source strings
@@ -102,6 +111,7 @@ node tests/run.js                                   # add --write to refresh tra
 node tests/jev-api.js                               # SDK_PYTHON=/path/to/python adds the official models and SDK
 node tests/jev-loop.js                              # Jev's for/while questions
 node tests/jev-remote.js                            # remote Jev answers: validation, cache, retries
+node tests/trace-diff.js                            # per-step changes, first-mismatch steps, provenance
 python3 build.py && NODE_PATH=$(npm root -g) node tests/e2e.js
 (cd training/go && go test ./...)
 ```

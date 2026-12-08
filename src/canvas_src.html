@@ -333,6 +333,21 @@ table.grid .ax{display:inline-block;min-width:12px;padding:0 2px;border-radius:3
 .tprep .r b{font-family:var(--mono)}
 .tprep .r.ok b{color:var(--green)} .tprep .r.no b{color:var(--red)}
 .tprep .head{font-weight:700}
+.tprep .r.first{background:var(--hover);border-radius:6px;padding:4px 6px}
+.tprep .r.jump{cursor:pointer} .tprep .r.jump:hover{background:var(--hover);border-radius:6px}
+.tpjump{border:1px solid var(--panel-line);background:var(--panel);color:var(--ui-text);border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tpchanges{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font:11.5px var(--mono);color:var(--ui-dim);min-height:22px}
+.tpchanges .chg{background:var(--hover);border:1px solid var(--panel-line);border-radius:999px;padding:2px 8px;color:var(--ui-text);white-space:nowrap}
+.tpchanges .none{font-style:italic}
+.tpsrc{border:1px solid var(--panel-line);background:var(--panel);color:var(--ui-dim);border-radius:999px;font:10px var(--mono);padding:0 6px;cursor:pointer;vertical-align:1px}
+.tpsrc.remote{color:var(--green);border-color:var(--green)} .tpsrc.pending{color:var(--red);border-color:var(--red)}
+.tpdetail{font:11px var(--mono);color:var(--ui-text);background:var(--hover);border:1px solid var(--panel-line);border-radius:8px;padding:6px 8px;white-space:pre-wrap;word-break:break-word}
+.tpjev{display:flex;flex-direction:column;gap:6px;border:1px solid var(--panel-line);border-radius:8px;padding:8px 10px;font-size:12px}
+.tpjev label{display:flex;gap:6px;align-items:center} .tpjev label>span{width:86px;flex:none;color:var(--ui-dim)}
+.tpjev input{flex:1;min-width:0;border:1px solid var(--panel-line);background:var(--panel);color:var(--ui-text);border-radius:6px;padding:4px 7px;font:12px var(--mono)}
+.tpjev .row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.tpjev .st{font:11px var(--mono);color:var(--ui-dim);white-space:pre-wrap;word-break:break-word}
+.tpjev .st.err{color:var(--red)} .tpjev .note{font-size:11px;color:var(--ui-dim)}
 .tpcode{width:100%;min-height:260px;flex:1;font-family:var(--mono);font-size:11.5px;line-height:1.5;border:1px solid var(--panel-line);border-radius:8px;padding:8px;background:var(--hover);color:var(--ui-text);white-space:pre;resize:vertical;tab-size:4}
 .tpseg{display:inline-flex;border:1px solid var(--panel-line);border-radius:7px;overflow:hidden}
 .tpseg button{border:0;background:var(--panel);color:var(--ui-text);padding:4px 9px;font-size:12px;cursor:pointer}
@@ -402,11 +417,22 @@ table.grid .ax{display:inline-block;min-width:12px;padding:0 2px;border-radius:3
     <div class="tpbody" id="tpSay">
       <div class="tphint" id="tpHintSay"></div>
       <div class="tplines" id="tpLines"></div>
-      <div class="tpbar"><button class="tpb" id="tpAdd" type="button">＋ 一行</button><button class="tpb" id="tpDemo" type="button">載入範例</button><button class="tpb" id="tpDemoLoop" type="button">迴圈範例</button><span class="grow"></span><span class="tphint" id="tpModel"></span></div>
+      <div class="tpbar"><button class="tpb" id="tpAdd" type="button">＋ 一行</button><button class="tpb" id="tpDemo" type="button">載入範例</button><button class="tpb" id="tpDemoLoop" type="button">迴圈範例</button><span class="grow"></span><button class="tpb" id="tpJevBtn" type="button" aria-expanded="false">Jev 設定</button><span class="tphint" id="tpModel"></span></div>
+      <div class="tpjev" id="tpJevPanel" hidden>
+        <label><span>端點</span><input id="tpJevUrl" type="text" spellcheck="false" placeholder="https://api.typesafe.ai"></label>
+        <label><span>模型</span><input id="tpJevModel" type="text" spellcheck="false" list="tpJevModels" placeholder="jev-latest"><datalist id="tpJevModels"></datalist></label>
+        <label><span>金鑰</span><input id="tpJevKey" type="password" autocomplete="off" spellcheck="false"></label>
+        <div class="row"><button class="tpb pri" id="tpJevConnect" type="button">連線</button><button class="tpb" id="tpJevRetry" type="button">再試一次</button><button class="tpb" id="tpJevLocal" type="button">本機模式</button></div>
+        <div class="st" id="tpJevStatus"></div>
+        <div class="note">金鑰只存在這次分頁，不會寫進白板或匯出的檔案；畫面會把狀態句送到這個端點。</div>
+      </div>
+      <div class="tpdetail" id="tpDetailSay" hidden></div>
     </div>
     <div class="tpbody" id="tpRun" hidden>
       <div class="tphint" id="tpHintRun"></div>
       <div class="tpbar"><button class="tpb" id="tpFirst" type="button" aria-label="第一步">⏮</button><button class="tpb" id="tpPrev" type="button" aria-label="上一步">◀</button><span class="tpstep" id="tpStep"></span><button class="tpb" id="tpNext" type="button" aria-label="下一步">▶</button><button class="tpb" id="tpLast" type="button" aria-label="最後一步">⏭</button><button class="tpb" id="tpPlay" type="button">▷ 播放</button><span class="grow"></span><button class="tpb pri" id="tpCheck" type="button">對答案</button></div>
+      <div class="tpchanges" id="tpChanges"></div>
+      <div class="tpdetail" id="tpDetailRun" hidden></div>
       <div class="tplines" id="tpLines2"></div>
       <div id="tpReport"></div>
     </div>
@@ -1604,7 +1630,10 @@ var HAS_NL=typeof NLBoard!=='undefined'&&typeof Trainer!=='undefined';
 /* ?jev=http://127.0.0.1:8787 → 腳本的句子改問這個 Jev 相容的 API（官方的 api.typesafe.ai，或 node tools/jev-server.js）。
  * 本機先答、畫面不會等；API 的答案回來後換掉本機的，腳本重跑一次。 */
 var JEV_URL=(location.search.match(/[?&]jev=([^&]+)/)||[])[1], JEV=null, jevT=null, jevBusy=false, jevLast=null;
-if(HAS_NL&&JEV_URL&&typeof JevClient!=='undefined'){try{JEV=new JevClient({apiKey:lsGet('drycanvas-jev-key')||'local',baseUrl:decodeURIComponent(JEV_URL),retry:{maxRetries:1},timeout:8});}catch(e){JEV=null;}}
+function ssGet(k){try{return sessionStorage.getItem(k);}catch(e){return null;}}
+function ssSet(k,v){try{sessionStorage.setItem(k,v);}catch(e){}}
+function jevSavedKey(){return ssGet('drycanvas-jev-key')||lsGet('drycanvas-jev-key')||'';} // 新輸入的金鑰只存 sessionStorage；舊版存的 localStorage 還是讀得到
+if(HAS_NL&&JEV_URL&&typeof JevClient!=='undefined'){try{JEV=new JevClient({apiKey:jevSavedKey()||'local',baseUrl:decodeURIComponent(JEV_URL),model:ssGet('drycanvas-jev-model')||'jev-latest',retry:{maxRetries:1},timeout:8});}catch(e){JEV=null;}}
 function jevSync(){
   if(!JEV||jevBusy) return;
   clearTimeout(jevT);
@@ -1613,6 +1642,62 @@ function jevSync(){
     NLBoard.prime(JEV).then(function(r){jevBusy=false; jevLast=r; if(r.updated) scriptApply(); else trainStatus();},function(){jevBusy=false;});
   },350);
 }
+function jevSetStatus(txt,err){
+  var el=$('tpJevStatus'); if(!el) return;
+  el.textContent=txt||''; el.className='st'+(err?' err':'');
+}
+function jevPanelFill(){
+  if(!$('tpJevUrl')) return;
+  $('tpJevUrl').value=JEV?JEV.baseUrl:(JEV_URL?decodeURIComponent(JEV_URL):(ssGet('drycanvas-jev-url')||'https://api.typesafe.ai'));
+  $('tpJevModel').value=JEV?JEV.model||'jev-latest':(ssGet('drycanvas-jev-model')||'jev-latest');
+  $('tpJevKey').value='';
+  $('tpJevKey').placeholder=jevSavedKey()?_T('（已存這次分頁的金鑰；留空沿用）'):'';
+  jevSetStatus(JEV?_T('已連線：{url} · {m}',{url:String(JEV.baseUrl).replace(/^https?:\/\//,''),m:JEV.model||'jev-latest'}):_T('本機模式：句子只在本機判斷'));
+}
+function jevConnect(){
+  if(typeof JevClient==='undefined'){jevSetStatus(_T('這個頁面沒有 JevClient'),true);return;}
+  var url=($('tpJevUrl').value||'').trim().replace(/\/+$/,''), model=($('tpJevModel').value||'').trim()||'jev-latest', key=($('tpJevKey').value||'').trim();
+  if(url&&!/^https?:\/\//i.test(url)) url='https://'+url;
+  if(!url){jevSetStatus(_T('先填端點網址'),true);return;}
+  try{JEV=new JevClient({apiKey:key||jevSavedKey()||'local',baseUrl:url,model:model,retry:{maxRetries:1},timeout:8});}
+  catch(e){JEV=null;jevSetStatus(String(e&&e.message||e),true);return;}
+  if(key) ssSet('drycanvas-jev-key',key);   // 金鑰只存這次分頁，不寫進白板存檔
+  ssSet('drycanvas-jev-url',url); ssSet('drycanvas-jev-model',model);
+  jevSetStatus(_T('連線中…{url}',{url:url}));
+  JEV.models.list().then(function(r){
+    var ms=(r&&r.models)||[];
+    $('tpJevModels').innerHTML=ms.map(function(m){return '<option value="'+esc(m.name)+'">';}).join('');
+    jevSetStatus(_T('已連線：{url} · {m}（找到 {n} 個模型）',{url:url,m:model,n:ms.length}));
+    jevLast=null; jevSync(); trainStatus();
+  },function(e){
+    var unreachable=e&&(e.name==='JevConnectionError'||e.name==='JevTimeoutError');
+    jevSetStatus(unreachable?_T('連不上這個端點（{err}）；金鑰和模型有存起來，修好後按「再試一次」',{'err':String(e&&e.message||e).slice(0,160)})
+      :_T('端點連上了、模型清單讀不到（{err}）；用手填的模型 {m} 繼續問',{'err':String(e&&e.message||e).slice(0,160),m:model}),true);
+    jevLast=null; jevSync(); trainStatus();
+  });
+}
+function jevRetry(){
+  if(!JEV){jevSetStatus(_T('先連線到一個端點，才有得再試'),true);return;}
+  jevSetStatus(_T('再問一次…'));
+  NLBoard.retryNow(JEV).then(function(r){
+    jevLast=r;
+    jevSetStatus(_T('問了 {a} 句 · 答了 {u} 句 · 失敗 {f} 句',{a:r.asked,u:r.updated,f:r.failed})+(r.failed?'：'+_T('還在用本機的答案'):''));
+    if(r.updated) scriptApply(); else trainStatus();
+  },function(e){jevSetStatus(String(e&&e.message||e),true);});
+}
+$('tpJevBtn').onclick=function(){
+  var p=$('tpJevPanel'); p.hidden=!p.hidden;
+  this.setAttribute('aria-expanded',p.hidden?'false':'true');
+  if(!p.hidden) jevPanelFill();
+};
+$('tpJevConnect').onclick=jevConnect;
+$('tpJevRetry').onclick=jevRetry;
+$('tpJevLocal').onclick=function(){
+  JEV=null; jevLast=null;
+  if(NLBoard.useLocal) NLBoard.useLocal();
+  jevSetStatus(_T('本機模式：句子只在本機判斷'));
+  scriptApply(); trainStatus();
+};
 var trainTab='say', lastRun=null, goMode='skel', goFile='solution.go', playT=null, commitT=null;
 var INTENT_LABEL={create:_T('建立'),assign:_T('給值'),push:_T('推入'),pop:_T('彈出'),put:_T('放進字典'),remove:_T('移除'),mark:_T('標記'),assert:_T('檢查'),ret:_T('回傳'),loop:_T('迴圈'),branch:_T('判斷'),else:_T('否則'),'break':_T('跳出'),'continue':_T('繼續')};
 $('tpHintSay').innerHTML=_T('一行一句話，白板會照著擺。例：<code>array nums = [2,7,11,15]</code>、<code>dict seen</code>、<code>pointer i at nums[0]</code>、<code>put x -> i into seen</code>、<code>把 3 推入 stack</code>。白板上的元件可以拖，但要刪掉就得改或刪那一行。');
@@ -1737,7 +1822,10 @@ function trainStatus(){
     st.title=r.status==='err'?r.msg:r.status==='skip'?_T('沒有跑到：前面的 return、跳出或條件沒有走到這一行'):'';
     if(r.status==='blank'||r.status==='comment'||r.status==='skip'){sm.hidden=true;}
     else {sm.hidden=false; sm.className='tpsum'+(r.status==='err'||r.status==='fail'?' bad':'');
-      sm.innerHTML='<span class="in">'+esc(INTENT_LABEL[r.intent]||r.intent||'')+'</span> '+esc(r.sum||'')+(r.msg?' — '+esc(r.msg):'')+(r.p!=null&&r.intent!=='loop'&&r.intent!=='branch'?' · '+Math.round((r.p||0)*100)+'%':'')+(!stepping&&fin.runs>1?' · ×'+fin.runs:'');
+      var pv=(NLBoard.provenance&&r.state)?NLBoard.provenance(r.state,r.intent==='loop'?'loop':'line'):null;
+      var pvTxt=pv?(pv.origin==='remote'?_T('遠端'):pv.pending?_T('等待遠端'):_T('本機')):'';
+      var pvTitle=pv?(pv.origin==='remote'?_T('遠端 Jev 答的'):pv.pending?_T('本機答的，遠端還沒答到'):_T('本機 Jev 答的'))+(pv.src&&pv.origin==='remote'?' · '+pv.src:''):''; 
+      sm.innerHTML='<span class="in">'+esc(INTENT_LABEL[r.intent]||r.intent||'')+'</span> '+esc(r.sum||'')+(r.msg?' — '+esc(r.msg):'')+(r.p!=null&&r.intent!=='loop'&&r.intent!=='branch'?' · '+Math.round((r.p||0)*100)+'%':'')+(!stepping&&fin.runs>1?' · ×'+fin.runs:'')+(pvTxt?' <button type="button" class="tpsrc'+(pv.origin==='remote'?' remote':pv.pending?' pending':'')+'" data-n="'+i+'" title="'+esc(pvTitle+'\nJev: '+(r.state||''))+'">'+esc(pvTxt)+'</button>':'');
       sm.title='Jev: '+(r.state||'');}
     row.classList.toggle('cur',stepping&&k>=0&&T[k].n===i);
     row.classList.toggle('after',fin.status==='skip'||(stepping&&!upto[i]&&fin.status!=='blank'&&fin.status!=='comment'));
@@ -1747,7 +1835,25 @@ function trainStatus(){
   var jst=NLBoard.stats?NLBoard.stats():null;
   $('tpModel').title=JEV&&jevLast?('asked '+jevLast.asked+' · answered '+jevLast.updated+' · failed '+jevLast.failed+(jst&&jst.pending?' · still waiting '+jst.pending:'')):'';
   $('tpStep').textContent=(k+1)+' / '+T.length;
+  var tcEl=$('tpChanges');
+  if(tcEl&&NLBoard.describeChanges){
+    var curStep=k>=0?T[k]:null, chTxt=curStep?NLBoard.describeChanges(curStep.changes):[];
+    tcEl.innerHTML=chTxt.length?chTxt.map(function(x){return '<span class="chg">'+esc(x)+'</span>';}).join(''):'<span class="none">'+esc(_T('這一步沒有改到白板'))+'</span>';
+  }
   $('tpFirst').disabled=$('tpPrev').disabled=k<0; $('tpNext').disabled=$('tpLast').disabled=k>=T.length-1;
+}
+function showLineDetail(i){
+  var sc=B.script; if(!sc||!sc.lines[i]) return;
+  var run=NLBoard.replay(sc.lines,null), r=run.results[i]; if(!r) return;
+  var pv=(NLBoard.provenance&&r.state)?NLBoard.provenance(r.state,r.intent==='loop'?'loop':'line'):null;
+  var who=pv?(pv.origin==='remote'?_T('遠端 Jev')+(pv.src?'（'+pv.src+'）':''):pv.pending?_T('本機（遠端還沒答到）'):_T('本機 Jev')):_T('不知道');
+  var out=[_T('第 {n} 行：{t}',{n:i+1,t:sc.lines[i].text||''}),
+    _T('誰答的：{w}',{w:who}),
+    'Jev: '+(r.state||'—')];
+  if(r.intent) out.push(_T('判斷：{i}',{i:INTENT_LABEL[r.intent]||r.intent})+(r.confidence!=null?' · '+Math.round(r.confidence*100)+'%':''));
+  if(r.alts&&r.alts.length) out.push(_T('其他可能：{a}',{a:r.alts.map(function(x){return x[0]+' '+Math.round((x[1]||0)*100)+'%';}).join(' · ')}));
+  if(r.sum) out.push(r.sum+(r.msg?' — '+r.msg:''));
+  ['tpDetailSay','tpDetailRun'].forEach(function(id){var el=$(id); if(el){el.textContent=out.join('\n'); el.hidden=false;}});
 }
 function trainMarkSel(){
   if(!HAS_NL||$('trainp').hidden) return;
@@ -1830,7 +1936,10 @@ function lineEvents(box){
     editLines(function(s2){s2.lines[i].text=a+parts[0]; var add=parts.slice(1).map(function(x){return newLine(x);}); add[add.length-1].text+=b; last=add[add.length-1]; s2.lines.splice.apply(s2.lines,[i+1,0].concat(add));},null);
     focusLine(last.id);
   });
-  box.addEventListener('click',function(e){var n=e.target.closest('.tpn'); if(!n) return; if(trainTab!=='run') setTab('run'); setStep(stepOfLine(NLBoard.replay(B.script.lines,null),+n.dataset.n));});
+  box.addEventListener('click',function(e){
+    var src=e.target.closest('.tpsrc'); if(src){e.preventDefault(); showLineDetail(+src.dataset.n); return;}
+    var n=e.target.closest('.tpn'); if(!n) return; if(trainTab!=='run') setTab('run'); setStep(stepOfLine(NLBoard.replay(B.script.lines,null),+n.dataset.n));
+  });
   box.addEventListener('focusin',function(e){var row=e.target.closest('.tpl'); if(row) lineHover(row.dataset.l,true);});
   box.addEventListener('focusout',function(e){var row=e.target.closest('.tpl'); if(row) lineHover(row.dataset.l,false); clearTimeout(commitT); commit();});
   box.addEventListener('pointerover',function(e){var row=e.target.closest('.tpl'); if(row) lineHover(row.dataset.l,true);});
@@ -1852,9 +1961,14 @@ $('tpCheck').onclick=function(){
   var res=Trainer.check(sc.caseId,NLBoard.replay(sc.lines,null)), C=res.caseId&&Trainer.CASES[res.caseId];
   $('tpReport').innerHTML='<div class="tprep"><div class="head">'+(res.ok?_T('✓ 這次的追蹤是對的'):_T('還有地方要再看看'))+'</div>'+
     (C?'<div class="r"><span>'+esc(_T('題目：{t}',{t:C.id+'. '+C.title}))+(sc.caseId?'':' '+esc(_T('（從標題認出來的）')))+'</span></div>':'<div class="r"><span>'+esc(_T('自由練習：只對檢查句和回傳值。選一題（或寫「title: 1. Two Sum」）就能拿參考解答來對。'))+'</span></div>')+
-    res.items.map(function(x){return '<div class="r '+(x.ok?'ok':'no')+'"><b>'+(x.ok?'✓':'✗')+'</b><span>'+esc(x.msg)+(x.lines?' ('+x.lines.map(function(id){return '#'+scriptLineNo(id);}).join(', ')+')':'')+'</span></div>';}).join('')+
+    (res.firstMismatch?'<div class="r no first"><b>↪</b><span>'+esc(_T('最先不對的是第 {n} 步：{m}',{n:res.firstMismatch.step+1,m:res.firstMismatch.msg}))+'</span><button type="button" class="tpjump" data-step="'+res.firstMismatch.step+'">'+esc(_T('跳到那一步'))+'</button></div>':'')+
+    res.items.map(function(x){var jump=!x.ok&&x.step!=null;return '<div class="r '+(x.ok?'ok':'no')+(jump?' jump':'')+'"'+(jump?' data-step="'+x.step+'" title="'+esc(_T('跳到這一步'))+'"':'')+'><b>'+(x.ok?'✓':'✗')+'</b><span>'+esc(x.msg)+(x.lines?' ('+x.lines.map(function(id){return '#'+scriptLineNo(id);}).join(', ')+')':'')+(jump?' '+esc(_T('（第 {n} 步）',{n:x.step+1})):'')+'</span></div>';}).join('')+
     (res.ok?'<div class="r"><span>'+_T('下一步：到「③ 寫成 Go」把它寫成程式。')+'</span></div>':'')+'</div>';
 };
+$('tpReport').addEventListener('click',function(e){
+  var el=e.target.closest('[data-step]'); if(!el) return;
+  setStep(+el.getAttribute('data-step'));
+});
 function renderGo(){
   var sc=B.script; if(!sc){$('tpCode').value='';return;}
   var files=Trainer.goCode(sc.caseId,NLBoard.replay(sc.lines,null),sc.lines,{solution:goMode==='sol'});
