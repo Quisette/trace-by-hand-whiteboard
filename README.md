@@ -29,8 +29,8 @@ Open **✎ Practice script** in the left panel. It turns a LeetCode problem into
    reference solution on the inputs that are on the board (pointer path, dict / stack contents, answer). When
    something is off, the report leads with the **first wrong step** ("dict seen is {2:5}, the reference has {2:0}")
    and every failing row jumps the trace to its step.
-   Built-in cases: 1. Two Sum and 20. Valid Parentheses (picked from the board's problem or the `title:` line);
-   other problems run in free mode (check lines and the returned value only).
+   Built-in cases: 1. Two Sum, 20. Valid Parentheses and Graph BFS (picked from the board's problem, the `title:`
+   line, or `graph-bfs`); other problems run in free mode (check lines and the returned value only).
 3. **Write it in Go** — a skeleton (or the reference solution) with the board's data structures declared, plus a
    table test that includes the example you traced. `training/go/` holds the output for the two built-in examples.
 
